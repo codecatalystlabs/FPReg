@@ -1,0 +1,63 @@
+@font-face {
+  font-family: "Phosphor-Duotone";
+  src: url("./Phosphor-Duotone.woff2") format("woff2");
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+
+.ph-duotone {
+  /* use !important to prevent issues with browser extensions that change fonts */
+  font-family: "Phosphor-Duotone" !important;
+  speak: never;
+  font-style: normal;
+  font-weight: normal;
+  font-variant: normal;
+  text-transform: none;
+  line-height: 1;
+
+  /* Better Font Rendering =========== */
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.ph-duotone.ph-tray:before {
+  content: "\e4aa";
+  opacity: 0.2;
+}
+.ph-duotone.ph-tray:after {
+  content: "\e4ab";
+  margin-left: -1em;
+}
+.ph-duotone.ph-magnifying-glass:before {
+  content: "\e30c";
+  opacity: 0.2;
+}
+.ph-duotone.ph-magnifying-glass:after {
+  content: "\e30d";
+  margin-left: -1em;
+}
+.ph-duotone.ph-chart-line:before {
+  content: "\e154";
+  opacity: 0.2;
+}
+.ph-duotone.ph-chart-line:after {
+  content: "\e155";
+  margin-left: -1em;
+}
+.ph-duotone.ph-funnel:before {
+  content: "\e266";
+  opacity: 0.2;
+}
+.ph-duotone.ph-funnel:after {
+  content: "\e267";
+  margin-left: -1em;
+}
+.ph-duotone.ph-bookmark-simple:before {
+  content: "\e0ea";
+  opacity: 0.2;
+}
+.ph-duotone.ph-bookmark-simple:after {
+  content: "\e0eb";
+  margin-left: -1em;
+}

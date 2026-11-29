@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -46,7 +47,10 @@ type CreateRegistrationInput struct {
 	Subcounty   string `json:"subcounty"`
 	District    string `json:"district"`
 	Sex         string `json:"sex"`
-	Age         int    `json:"age"`
+	// AgeGroup is one of models.AgeGroups. Clients that still capture the age in
+	// years may send Age instead; the group is then derived from it.
+	AgeGroup string `json:"age_group"`
+	Age      int    `json:"age"`
 
 	IsNewUser      bool   `json:"is_new_user"`
 	IsRevisit      bool   `json:"is_revisit"`
@@ -115,6 +119,7 @@ func (s *RegistrationService) Create(input CreateRegistrationInput, facilityID, 
 	if len(errs) > 0 {
 		return nil, errs
 	}
+	ageGroup, age := resolveAge(input)
 
 	facility, err := s.facilityRepo.FindByID(facilityID)
 	if err != nil {
@@ -157,7 +162,8 @@ func (s *RegistrationService) Create(input CreateRegistrationInput, facilityID, 
 		Subcounty:   strings.TrimSpace(input.Subcounty),
 		District:    strings.TrimSpace(input.District),
 		Sex:         strings.ToUpper(strings.TrimSpace(input.Sex)),
-		Age:         input.Age,
+		AgeGroup:    ageGroup,
+		Age:         age,
 
 		IsNewUser:      input.IsNewUser,
 		IsRevisit:      input.IsRevisit,
@@ -225,8 +231,8 @@ func (s *RegistrationService) Create(input CreateRegistrationInput, facilityID, 
 
 	tx.Commit()
 
-	s.auditSvc.LogWithValues(&userID, &facilityID, models.AuditCreate,
-		"fp_registration", reg.ID.String(), ip, ua, nil, reg)
+	s.auditSvc.LogChange(&userID, &facilityID, models.AuditCreate,
+		"fp_registration", reg.ID.String(), ip, ua, registrationAuditLabel(&reg), nil, reg)
 
 	return &reg, nil
 }
@@ -253,7 +259,13 @@ func (s *RegistrationService) Update(id uuid.UUID, input CreateRegistrationInput
 	existing.Subcounty = strings.TrimSpace(input.Subcounty)
 	existing.District = strings.TrimSpace(input.District)
 	existing.Sex = strings.ToUpper(strings.TrimSpace(input.Sex))
-	existing.Age = input.Age
+	ageGroup, age := resolveAge(input)
+	if age == 0 && ageGroup == existing.AgeGroup {
+		// Same band as before: keep the exact age if one was recorded.
+		age = existing.Age
+	}
+	existing.AgeGroup = ageGroup
+	existing.Age = age
 	existing.IsNewUser = input.IsNewUser
 	existing.IsRevisit = input.IsRevisit
 	existing.PreviousMethod = input.PreviousMethod
@@ -306,8 +318,8 @@ func (s *RegistrationService) Update(id uuid.UUID, input CreateRegistrationInput
 
 	var oldMap interface{}
 	_ = json.Unmarshal(oldJSON, &oldMap)
-	s.auditSvc.LogWithValues(&userID, &existing.FacilityID, models.AuditUpdate,
-		"fp_registration", existing.ID.String(), ip, ua, oldMap, existing)
+	s.auditSvc.LogChange(&userID, &existing.FacilityID, models.AuditUpdate,
+		"fp_registration", existing.ID.String(), ip, ua, registrationAuditLabel(existing), oldMap, existing)
 
 	return existing, nil
 }
@@ -320,6 +332,14 @@ func (s *RegistrationService) List(page, perPage int, f repository.RegistrationF
 	return s.regRepo.List(page, perPage, f)
 }
 
+func (s *RegistrationService) Summary(f repository.RegistrationFilter) (repository.RegistrationSummary, error) {
+	return s.regRepo.Summary(f)
+}
+
+func (s *RegistrationService) Stats(f repository.RegistrationFilter, parts []string) (repository.RegistrationStats, error) {
+	return s.regRepo.Stats(f, parts)
+}
+
 func (s *RegistrationService) Delete(id uuid.UUID, userID uuid.UUID, ip, ua string) error {
 	reg, err := s.regRepo.FindByID(id)
 	if err != nil {
@@ -328,9 +348,37 @@ func (s *RegistrationService) Delete(id uuid.UUID, userID uuid.UUID, ip, ua stri
 	if err := s.regRepo.SoftDelete(id); err != nil {
 		return err
 	}
-	s.auditSvc.LogWithValues(&userID, &reg.FacilityID, models.AuditDelete,
-		"fp_registration", id.String(), ip, ua, reg, nil)
+	s.auditSvc.LogChange(&userID, &reg.FacilityID, models.AuditDelete,
+		"fp_registration", id.String(), ip, ua, registrationAuditLabel(reg), reg, nil)
 	return nil
+}
+
+// LogView records that a user opened a client's register entry.
+func (s *RegistrationService) LogView(reg *models.FPRegistration, userID uuid.UUID, ip, ua string) {
+	s.auditSvc.Log(&userID, &reg.FacilityID, models.AuditView,
+		"fp_registration", reg.ID.String(), ip, ua, registrationAuditLabel(reg))
+}
+
+// registrationAuditLabel identifies an entry in the audit log without repeating
+// the client's name: client number (or "Visitor"), visit date and serial number.
+func registrationAuditLabel(reg *models.FPRegistration) string {
+	who := "Visitor"
+	if reg.ClientNumber != nil && *reg.ClientNumber != "" {
+		who = "Client " + *reg.ClientNumber
+	}
+	return fmt.Sprintf("%s · visit %s · S/N %d", who, reg.VisitDate, reg.SerialNumber)
+}
+
+// resolveAge returns the age group to store and the exact age, if one was sent.
+// Call it only after validateInput has passed.
+func resolveAge(input CreateRegistrationInput) (string, int) {
+	if g := models.NormalizeAgeGroup(input.AgeGroup); g != "" {
+		if input.Age > 0 && models.AgeGroupForAge(input.Age) == g {
+			return g, input.Age
+		}
+		return g, 0
+	}
+	return models.AgeGroupForAge(input.Age), input.Age
 }
 
 func (s *RegistrationService) validateInput(input CreateRegistrationInput) []utils.ErrorDetail {
@@ -341,22 +389,33 @@ func (s *RegistrationService) validateInput(input CreateRegistrationInput) []uti
 	} else if !utils.IsValidDate(input.VisitDate) {
 		errs = append(errs, utils.ErrorDetail{Field: "visit_date", Message: "Visit date must be YYYY-MM-DD"})
 	}
-	if strings.TrimSpace(input.Surname) == "" {
-		errs = append(errs, utils.ErrorDetail{Field: "surname", Message: "Surname is required"})
+	// The client's name is optional.
+	if len([]rune(strings.TrimSpace(input.Surname))) > 100 {
+		errs = append(errs, utils.ErrorDetail{Field: "surname", Message: "Surname must be 100 characters or fewer"})
 	}
-	if strings.TrimSpace(input.GivenName) == "" {
-		errs = append(errs, utils.ErrorDetail{Field: "given_name", Message: "Given name is required"})
+	if len([]rune(strings.TrimSpace(input.GivenName))) > 100 {
+		errs = append(errs, utils.ErrorDetail{Field: "given_name", Message: "Given name must be 100 characters or fewer"})
 	}
 	if !utils.IsValidSex(input.Sex) {
 		errs = append(errs, utils.ErrorDetail{Field: "sex", Message: "Sex must be M or F"})
 	}
-	if input.Age < 10 {
+	sex := strings.ToUpper(strings.TrimSpace(input.Sex))
+	switch {
+	case strings.TrimSpace(input.AgeGroup) != "":
+		g := models.NormalizeAgeGroup(input.AgeGroup)
+		if g == "" {
+			errs = append(errs, utils.ErrorDetail{Field: "age_group", Message: "Choose an age group from the list"})
+		} else if sex == "F" && g == "50+" {
+			errs = append(errs, utils.ErrorDetail{Field: "age_group", Message: "For females, the oldest age group is 25–49"})
+		}
+	case input.Age == 0:
+		errs = append(errs, utils.ErrorDetail{Field: "age_group", Message: "Age group is required"})
+	// Below: an age in years, sent by clients that do not use age groups yet.
+	case input.Age < 10:
 		errs = append(errs, utils.ErrorDetail{Field: "age", Message: "Age must be 10 years or above"})
-	}
-	if strings.ToUpper(strings.TrimSpace(input.Sex)) == "F" && input.Age > 49 {
+	case sex == "F" && input.Age > 49:
 		errs = append(errs, utils.ErrorDetail{Field: "age", Message: "For females, age must not exceed 49 years"})
-	}
-	if strings.ToUpper(strings.TrimSpace(input.Sex)) == "M" && input.Age > 120 {
+	case input.Age > 120:
 		errs = append(errs, utils.ErrorDetail{Field: "age", Message: "Age must be 10–120 years"})
 	}
 	if input.IsNewUser && input.IsRevisit {

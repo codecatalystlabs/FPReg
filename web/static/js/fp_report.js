@@ -201,40 +201,64 @@ document.addEventListener('DOMContentLoaded', async () => {
     const params = new URLSearchParams({ period });
     if (facilityEl.value.trim()) params.set('facility_id', facilityEl.value.trim());
 
-    tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4"><div class="spinner-border spinner-border-sm text-primary"></div></td></tr>';
+    const tfoot = document.getElementById('fpReportFoot');
+    const stateRow = (icon, title, text, isError) => `<tr><td colspan="8" class="state-cell"><div class="state-block${isError ? ' is-error' : ''}">
+        <div class="state-icon" aria-hidden="true"><i class="ph ${icon}"></i></div>
+        <div class="state-title">${title}</div>
+        <div class="state-text">${text}</div>
+      </div></td></tr>`;
+
+    tfoot.classList.add('d-none');
+    tbody.innerHTML = Array.from({ length: 6 }, () =>
+      `<tr class="skeleton-row"><td colspan="8"><span class="skeleton" style="width:${40 + Math.round(Math.random() * 45)}%"></span></td></tr>`).join('');
+    btn.disabled = true;
 
     try {
       const res = await App.api('GET', '/reports/family-planning/monthly?' + params.toString());
       const data = res.data;
       const facilities = (data && data.facilities) || [];
       if (facilities.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">No data for selected period.</td></tr>';
+        tbody.innerHTML = stateRow('ph-tray', 'No data for this period', 'No registrations were recorded for the selected month and facility.');
         return;
       }
 
       const matrix = emptyMatrix();
       facilities.forEach((f) => addCellsToMatrix(matrix, f.cells));
 
+      const colTotals = [0, 0, 0, 0, 0, 0];
       const rows = [];
       METHODS.forEach((m) => {
-        ['NEW', 'REVISIT'].forEach((vt) => {
+        ['NEW', 'REVISIT'].forEach((vt, j) => {
           const row = matrix[m.code][vt];
+          let total = 0;
+          const cells = AGE_KEYS.map((a, i) => {
+            const v = Number(row[a] || 0);
+            total += v;
+            colTotals[i] += v;
+            return `<td class="${i === 0 ? 'td-first-age ' : ''}${v ? 'has-value' : ''}">${v}</td>`;
+          }).join('');
+          colTotals[5] += total;
           rows.push(`
-            <tr>
-              <td>${m.name}</td>
-              <td>${vt === 'NEW' ? 'New users' : 'Revisits'}</td>
-              ${AGE_KEYS.map((a) => `<td class="text-end">${row[a] || 0}</td>`).join('')}
+            <tr class="${j === 0 ? 'pair-start' : ''}">
+              ${j === 0 ? `<td class="td-method">${escapeHtml(m.name)}</td>` : `<td class="td-method"><span class="visually-hidden">${escapeHtml(m.name)}</span></td>`}
+              <td class="td-visit">${vt === 'NEW' ? 'New users' : 'Revisits'}</td>
+              ${cells}
+              <td class="td-total ${total ? 'has-value' : ''}">${total}</td>
             </tr>
           `);
         });
       });
 
       tbody.innerHTML = rows.join('');
+      tfoot.innerHTML = `<tr><td colspan="2">Total</td>${colTotals.map((t) => `<td>${t}</td>`).join('')}</tr>`;
+      tfoot.classList.remove('d-none');
     } catch (e) {
       console.error(e);
       const msg = (e && e.message) || 'Failed to load report';
       App.showToast(msg, 'error');
-      tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">Error loading report.</td></tr>';
+      tbody.innerHTML = stateRow('ph-warning', 'Couldn’t load the report', escapeHtml(msg) + ' Try again in a moment.', true);
+    } finally {
+      btn.disabled = false;
     }
   }
 

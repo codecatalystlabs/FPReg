@@ -15,6 +15,7 @@
                         "BearerAuth": []
                     }
                 ],
+                "description": "Each entry carries the acting user and facility. A superadmin sees everything, a district\nbiostatistician their district, a facility admin their own facility.",
                 "produces": [
                     "application/json"
                 ],
@@ -37,20 +38,32 @@
                     },
                     {
                         "type": "string",
-                        "description": "Filter by user ID",
-                        "name": "user_id",
+                        "description": "Search detail, record ID, IP address, user name or email",
+                        "name": "search",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "Filter by action",
+                        "description": "Comma-separated actions (any of), e.g. LOGIN,UPDATE",
                         "name": "action",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "Filter by entity",
+                        "description": "Comma-separated record types (any of): fp_registration, user, facility, auth",
                         "name": "entity",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by acting user",
+                        "name": "user_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by facility",
+                        "name": "facility_id",
                         "in": "query"
                     },
                     {
@@ -64,6 +77,71 @@
                         "description": "To date (YYYY-MM-DD)",
                         "name": "date_to",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "newest (default) or oldest",
+                        "name": "sort",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/utils.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/audit-logs/summary": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Accepts the same filters as the list endpoint. The action filter is ignored so\nthe counts always cover every action.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "audit"
+                ],
+                "summary": "Count audit logs by action",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/utils.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/audit-logs/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Updates list each changed field with its old and new value; created and deleted\nrecords list the values that were stored.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "audit"
+                ],
+                "summary": "Get one audit log entry with its recorded values",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Audit log ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -286,6 +364,24 @@
                         "description": "Search by name, code, district, or subcounty",
                         "name": "search",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Comma-separated levels (any of); NONE = no level recorded",
+                        "name": "level",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Comma-separated districts (any of)",
+                        "name": "district",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "name (default), district, level, newest",
+                        "name": "sort",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -327,6 +423,56 @@
                 "responses": {
                     "201": {
                         "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/utils.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/facilities/districts": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "District values from the facilities table (for assigning district biostatisticians).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "facilities"
+                ],
+                "summary": "List distinct facility districts",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/utils.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/facilities/facets": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Distinct levels and districts among the facilities the caller can see, for filter menus.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "facilities"
+                ],
+                "summary": "Facility levels and districts with counts",
+                "responses": {
+                    "200": {
+                        "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/utils.APIResponse"
                         }
@@ -545,7 +691,7 @@
                     },
                     {
                         "type": "integer",
-                        "description": "Per page",
+                        "description": "Per page (max 100)",
                         "name": "per_page",
                         "in": "query"
                     },
@@ -557,7 +703,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Search by name, NIN, or client number",
+                        "description": "Search by name, NIN, client number or phone",
                         "name": "search",
                         "in": "query"
                     },
@@ -569,14 +715,92 @@
                     },
                     {
                         "type": "string",
-                        "description": "From date",
+                        "description": "From date (YYYY-MM-DD)",
                         "name": "date_from",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "To date",
+                        "description": "To date (YYYY-MM-DD)",
                         "name": "date_to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "new or revisit",
+                        "name": "visit_type",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "only or exclude",
+                        "name": "visitor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Comma-separated age groups (any of): \u003c15, 15-19, 20-24, 25-49, 50+",
+                        "name": "age_group",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "yes = a client name was recorded, no = recorded without a name",
+                        "name": "named",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Comma-separated fp_method codes (any of), e.g. COC,DMPA_SC,IMP3",
+                        "name": "method",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Comma-separated HTS codes (any of); NONE = not recorded",
+                        "name": "hts",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "yes or no",
+                        "name": "counseled",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "yes or no",
+                        "name": "switching",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "yes or no",
+                        "name": "side_effects",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "yes or no",
+                        "name": "referred",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "me = entries you recorded",
+                        "name": "created_by",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "visit_desc (default), visit_asc, name_asc, age_asc, age_desc (by age group), recent",
+                        "name": "sort",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by facility (district_biostatistician: must be in your district)",
+                        "name": "facility_id",
                         "in": "query"
                     }
                 ],
@@ -607,6 +831,12 @@
                 "summary": "Create a new FP register entry",
                 "parameters": [
                     {
+                        "type": "string",
+                        "description": "Facility ID (required for district_biostatistician)",
+                        "name": "facility_id",
+                        "in": "query"
+                    },
+                    {
                         "description": "Registration data",
                         "name": "body",
                         "in": "body",
@@ -627,6 +857,64 @@
                         "description": "Unprocessable Entity",
                         "schema": {
                             "$ref": "#/definitions/utils.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/registrations/stats": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Accepts the same filters as the list endpoint (visit_type is ignored) and returns\ncounts by visit date, age group and sex, method family, HTS code, counselling and facility.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registrations"
+                ],
+                "summary": "Dashboard breakdowns of FP register entries",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Comma-separated breakdowns: summary, by_date, by_age_sex, by_method, by_hts, counseling, by_facility (default: all)",
+                        "name": "parts",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/utils.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/registrations/summary": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Accepts the same filters as the list endpoint. visit_type is ignored so the\nnew / revisit split always covers both types.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registrations"
+                ],
+                "summary": "Count FP register entries by client type",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/utils.APIResponse"
                         }
                     }
                 }
@@ -886,6 +1174,30 @@
                         "type": "string",
                         "description": "Filter by facility",
                         "name": "facility_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Search by name or email",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Comma-separated roles (any of)",
+                        "name": "role",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "active or inactive",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "newest (default), name, role",
+                        "name": "sort",
                         "in": "query"
                     }
                 ],
@@ -1178,6 +1490,10 @@
                 "age": {
                     "type": "integer"
                 },
+                "age_group": {
+                    "description": "AgeGroup is one of models.AgeGroups. Clients that still capture the age in\nyears may send Age instead; the group is then derived from it.",
+                    "type": "string"
+                },
                 "breast_cancer_screening": {
                     "type": "string"
                 },
@@ -1351,6 +1667,9 @@
         "service.CreateUserInput": {
             "type": "object",
             "properties": {
+                "district": {
+                    "type": "string"
+                },
                 "email": {
                     "type": "string"
                 },

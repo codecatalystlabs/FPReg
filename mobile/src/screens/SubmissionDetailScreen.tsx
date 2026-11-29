@@ -95,9 +95,9 @@ export function SubmissionDetailScreen() {
       {/* Client Info */}
       <SectionTitle title="Client Information" />
       <AppCard>
-        <Row label="Name" value={`${reg.surname} ${reg.given_name}`} />
+        <Row label="Name" value={`${reg.surname || ''} ${reg.given_name || ''}`.trim() || 'Not recorded'} />
         <Row label="Sex" value={reg.sex} />
-        <Row label="Age" value={`${reg.age} years`} />
+        <Row label="Age group" value={reg.age_group ? (reg.age ? `${reg.age_group} (${reg.age} years)` : reg.age_group) : `${reg.age} years`} />
         <Row label="NIN" value={val(reg.nin)} />
         <Row label="Phone" value={val(reg.phone_number)} />
         <Row label="Address" value={[reg.village, reg.parish, reg.subcounty, reg.district].filter(Boolean).join(', ') || '–'} />

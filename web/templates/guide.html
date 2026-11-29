@@ -4,42 +4,23 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>User Guide – HMIS FP Register</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
-  <link href="{{.BasePath}}/static/css/style.css" rel="stylesheet">
+  {{template "head_assets" .}}
 </head>
-<body>
-  <div class="sidebar" id="sidebar">
-    <div class="brand"><i class="bi bi-heart-pulse"></i> FP Register <span class="badge bg-info">v1.0</span></div>
-    <nav class="mt-2">
-      <div class="nav-section">Main</div>
-      <a href="{{.BasePath}}/dashboard" class="nav-link"><i class="bi bi-speedometer2"></i> Dashboard</a>
-      <a href="{{.BasePath}}/register" class="nav-link"><i class="bi bi-plus-circle"></i> New Entry</a>
-      <a href="{{.BasePath}}/submissions" class="nav-link"><i class="bi bi-table"></i> Submissions</a>
-      <a href="{{.BasePath}}/guide" class="nav-link"><i class="bi bi-book"></i> Guide</a>
-      <div class="nav-section">Reports</div>
-      <a href="{{.BasePath}}/reports/fp-monthly" class="nav-link"><i class="bi bi-graph-up"></i> FP Monthly Report</a>
-      <div class="nav-section admin-only">Administration</div>
-      <a href="{{.BasePath}}/admin/users" class="nav-link admin-only"><i class="bi bi-people"></i> Users</a>
-      <a href="{{.BasePath}}/admin/facilities" class="nav-link superadmin-only"><i class="bi bi-hospital"></i> Facilities</a>
-      <a href="{{.BasePath}}/admin/audit-logs" class="nav-link admin-only facility-admin-audit"><i class="bi bi-shield-check"></i> Audit Logs</a>
-    </nav>
-    <div class="user-info">
-      <div class="fw-semibold user-name"></div>
-      <small class="user-role text-capitalize opacity-75"></small>
-      <div class="mt-1"><a href="#" onclick="App.logout()" class="text-danger text-decoration-none" style="font-size:.78rem"><i class="bi bi-box-arrow-left"></i> Sign Out</a></div>
-    </div>
-  </div>
-
-  <div class="main-content">
-    <div class="top-bar">
-      <div>
-        <button class="btn btn-sm btn-outline-secondary d-lg-none me-2" onclick="document.getElementById('sidebar').classList.toggle('show')"><i class="bi bi-list"></i></button>
-        <strong>User Guide &amp; Manual</strong>
+<body class="app-shell">
+  <header class="top-bar">
+    {{template "topbar_brand" .}}
+    <div class="top-bar-title">
+      <div class="page-heading">
+        <div class="page-crumb">Main</div>
+        <h1 class="page-title">User guide &amp; manual</h1>
       </div>
     </div>
+  </header>
 
-    <div class="content-area">
+  {{template "sidebar" .}}
+
+  <div class="main-content">
+    <div class="content-area" id="main" tabindex="-1">
       <div class="card mb-4">
         <div class="card-body">
           <h4 class="text-primary mb-3">HMIS MCH 007: Integrated Family Planning Register</h4>
@@ -49,7 +30,7 @@
 
       <!-- Table of Contents -->
       <div class="card mb-4">
-        <div class="card-header"><i class="bi bi-list-ol me-1"></i> Contents</div>
+        <div class="card-header"><i class="ph ph-list-numbers me-1"></i> Contents</div>
         <div class="card-body">
           <ol class="mb-0">
             <li><a href="#purpose">Purpose of the Register</a></li>
@@ -66,7 +47,7 @@
 
       <!-- 1. Purpose -->
       <div class="guide-section" id="purpose">
-        <h4><i class="bi bi-info-circle me-1"></i> 1. Purpose of the Register</h4>
+        <h4><i class="ph ph-info me-1"></i> 1. Purpose of the Register</h4>
         <div class="card">
           <div class="card-body">
             <p>The Integrated Family Planning Register records all family planning client visits at a health facility. It captures:</p>
@@ -89,7 +70,7 @@
 
       <!-- 2. Sections -->
       <div class="guide-section" id="sections">
-        <h4><i class="bi bi-layout-text-sidebar me-1"></i> 2. Form Sections Guide</h4>
+        <h4><i class="ph ph-sidebar me-1"></i> 2. Form Sections Guide</h4>
 
         <div class="accordion" id="sectionAccordion">
           <!-- Visit Info -->
@@ -112,10 +93,10 @@
               <div class="accordion-body">
                 <table class="table table-sm guide-table">
                   <tr><td>NIN</td><td>National Identification Number from the client's national ID card. Copy it exactly as printed.</td></tr>
-                  <tr><td>Name</td><td>Surname and given name. Both are required.</td></tr>
+                  <tr><td>Name</td><td>Surname and given name. Optional: leave both empty if the client’s name is not recorded.</td></tr>
                   <tr><td>Phone</td><td>Active phone number for follow-up.</td></tr>
                   <tr><td>Sex</td><td>M for Male, F for Female. This controls which fields appear (e.g., vasectomy for males, tubal ligation and cervical screening for females).</td></tr>
-                  <tr><td>Age</td><td>Client's age in completed years (e.g., 23, 45).</td></tr>
+                  <tr><td>Age group</td><td>Choose the client’s age group: under 15, 15–19, 20–24, 25–49, or 50 and above. These are the groups the monthly report uses. For female clients the oldest group is 25–49.</td></tr>
                   <tr><td>Address</td><td>Village/Cell/Zone, Parish/Ward, Subcounty/Division, District/City.</td></tr>
                 </table>
               </div>
@@ -200,7 +181,7 @@
 
       <!-- 3. Option Sets -->
       <div class="guide-section" id="option-sets">
-        <h4><i class="bi bi-tags me-1"></i> 3. Option Sets Reference</h4>
+        <h4><i class="ph ph-tag me-1"></i> 3. Option Sets Reference</h4>
         <div class="row g-3">
           <div class="col-md-6">
             <div class="card">
@@ -325,7 +306,7 @@
 
       <!-- 4. Skip Logic -->
       <div class="guide-section" id="skip-logic">
-        <h4><i class="bi bi-signpost-split me-1"></i> 4. Skip Logic Rules</h4>
+        <h4><i class="ph ph-signpost me-1"></i> 4. Skip Logic Rules</h4>
         <div class="card">
           <div class="card-body">
             <table class="table table-sm">
@@ -349,7 +330,7 @@
 
       <!-- 5. Client Number -->
       <div class="guide-section" id="client-number">
-        <h4><i class="bi bi-hash me-1"></i> 5. Client Number Generation</h4>
+        <h4><i class="ph ph-hash me-1"></i> 5. Client Number Generation</h4>
         <div class="card">
           <div class="card-body">
             <p>Client numbers are automatically generated when a new registration is saved (unless the client is a visitor).</p>
@@ -367,7 +348,7 @@
 
       <!-- 6. Roles -->
       <div class="guide-section" id="roles">
-        <h4><i class="bi bi-people me-1"></i> 6. User Roles & Data Access</h4>
+        <h4><i class="ph ph-users me-1"></i> 6. User Roles & Data Access</h4>
         <div class="card">
           <div class="card-body">
             <table class="table table-sm">
@@ -386,7 +367,7 @@
 
       <!-- 7. Validation Errors -->
       <div class="guide-section" id="validation">
-        <h4><i class="bi bi-exclamation-circle me-1"></i> 7. Common Validation Errors</h4>
+        <h4><i class="ph ph-warning-circle me-1"></i> 7. Common Validation Errors</h4>
         <div class="card">
           <div class="card-body">
             <table class="table table-sm">
@@ -398,7 +379,7 @@
                 <tr><td>"Previous method required for revisit"</td><td>Revisit is ticked but no previous method selected</td><td>Select the previous method</td></tr>
                 <tr><td>"Reason required when switching method"</td><td>Switching is ticked but no reason selected</td><td>Select a switching reason</td></tr>
                 <tr><td>"Sex must be M or F"</td><td>Sex field is empty</td><td>Select the client's sex</td></tr>
-                <tr><td>"Age must be between 0 and 120"</td><td>Age is missing or invalid</td><td>Enter the client's age in completed years</td></tr>
+                <tr><td>"Age group is required"</td><td>No age group was chosen</td><td>Choose the client’s age group from the list</td></tr>
               </tbody>
             </table>
           </div>
@@ -407,7 +388,7 @@
 
       <!-- 8. API -->
       <div class="guide-section" id="api">
-        <h4><i class="bi bi-code-slash me-1"></i> 8. API Usage for Mobile Apps</h4>
+        <h4><i class="ph ph-code me-1"></i> 8. API Usage for Mobile Apps</h4>
         <div class="card">
           <div class="card-body">
             <p>All functionality is available through REST API endpoints at <code>/api/v1/</code>. A mobile app can consume the same endpoints used by the web interface.</p>
@@ -440,7 +421,7 @@
 
   <script>window.APP_BASE = '{{.BasePath}}';</script>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="{{.BasePath}}/static/js/app.js"></script>
+  <script src="{{.BasePath}}/static/js/app.js?v=20261129.3"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (!App.requireAuth()) return;

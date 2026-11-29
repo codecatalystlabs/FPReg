@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"sort"
 
@@ -251,6 +252,32 @@ func (h *FPReportHandler) Sync(c *gin.Context) {
 
 	userID := middleware.GetUserID(c)
 	outcome, err := h.syncSvc.Sync(req.Period, facilityIDs, req.Force, userID.String())
+
+	// A DHIS2 push sends data outside the system, so it is always logged.
+	scope := "all facilities in scope"
+	if n := len(facilityIDs); n == 1 {
+		scope = "1 facility"
+	} else if n > 1 {
+		scope = fmt.Sprintf("%d facilities", n)
+	}
+	detail := fmt.Sprintf("Sent the %s monthly report to DHIS2 for %s", req.Period, scope)
+	if req.Force {
+		detail += " (forced resend)"
+	}
+	if err != nil {
+		detail = fmt.Sprintf("DHIS2 sync of the %s monthly report failed for %s: %s", req.Period, scope, err.Error())
+	}
+	if v, ok := c.Get("audit_service"); ok {
+		if auditSvc, ok := v.(*service.AuditService); ok {
+			var facilityID *uuid.UUID
+			if len(facilityIDs) == 1 {
+				facilityID = &facilityIDs[0]
+			}
+			auditSvc.Log(&userID, facilityID, models.AuditAdminAction, "dhis2_sync", req.Period,
+				utils.GetClientIP(c), c.GetHeader("User-Agent"), detail)
+		}
+	}
+
 	if err != nil {
 		utils.RespondError(c, http.StatusBadRequest, err.Error())
 		return

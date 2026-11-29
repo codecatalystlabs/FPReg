@@ -1,0 +1,260 @@
+/* ==========================================================================
+   FP Register design tokens — from the "FP Register Design Spec" Claude Design
+   project (design system v1.0, 23 Nov 2026). Keep in sync with tokens/*.css
+   there; app styles must reference these, never raw values.
+   ========================================================================== */
+
+/* Inter Variable (wght 100–900, opsz 14–32). Self-hosted, Latin + Latin Extended only. */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../fonts/inter/inter-var-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../fonts/inter/inter-var-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* Metric-matched fallback so the swap does not shift layout. */
+@font-face {
+  font-family: 'Inter Fallback';
+  src: local('Arial'), local('ArialMT'), local('Helvetica');
+  size-adjust: 107.12%;
+  ascent-override: 90.44%;
+  descent-override: 22.52%;
+  line-gap-override: 0%;
+}
+
+:root {
+  /* Base palette */
+  --white: #ffffff;
+  --blue-50: #eef3fb;
+  --blue-100: #dce6f7;
+  --blue-200: #b9cdee;
+  --blue-300: #8eaedf;
+  --blue-500: #4a72c4;
+  --blue-600: #3d62b0;
+  --blue-700: #324f8f;
+  --blue-800: #283f70;
+  --navy-600: #2e4170;
+  --navy-700: #263a62;
+  --navy-800: #1e2d4d;
+  --navy-900: #17223b;
+  --navy-text: #c9d2e3;
+  --navy-text-muted: #95a3bf;
+  --gray-25: #f8fafc;
+  --gray-50: #f1f4f9;
+  --gray-100: #e8ecf2;
+  --gray-200: #dde3ec;
+  --gray-300: #c5cdd9;
+  --gray-400: #8a94a6;
+  --gray-500: #667085;
+  --gray-600: #4b5565;
+  --gray-700: #344054;
+  --gray-900: #101828;
+  --green-50: #e7f5ed;
+  --green-600: #1a7f4b;
+  --green-700: #146a3e;
+  --green-800: #0f5631;
+  --amber-50: #fdf3d9;
+  --amber-500: #e9a20b;
+  --amber-700: #8a5a00;
+  --red-50: #fdecea;
+  --red-600: #b42318;
+  --red-700: #912018;
+  --red-800: #7a1a14;
+  --sky-50: #e3f2fb;
+  --sky-700: #0b5a83;
+  --violet-50: #f2ebfd;
+  --violet-700: #6431a8;
+
+  /* Surfaces */
+  --bg-app: var(--gray-50);
+  --surface-card: var(--white);
+  --surface-subtle: var(--gray-25);
+  --surface-hover: var(--gray-25);
+  --surface-pressed: var(--gray-100);
+  --surface-selected: var(--blue-50);
+  --surface-disabled: var(--gray-100);
+  --surface-inverse: var(--navy-900);
+
+  /* Borders */
+  --border-subtle: var(--gray-100);
+  --border-default: var(--gray-200);
+  --border-strong: var(--gray-300);
+  --border-input: var(--gray-400);
+  --border-input-hover: var(--gray-600);
+
+  /* Text */
+  --text-primary: var(--gray-900);
+  --text-secondary: var(--gray-600);
+  --text-tertiary: var(--gray-500);
+  --text-disabled: var(--gray-400);
+  --text-link: var(--blue-600);
+  --text-link-hover: var(--blue-800);
+  --text-on-accent: var(--white);
+  --text-danger: var(--red-600);
+  --text-success: var(--green-600);
+  --text-warning: var(--amber-700);
+
+  /* Accent (primary action) */
+  --accent: var(--blue-600);
+  --accent-hover: var(--blue-700);
+  --accent-active: var(--blue-800);
+  --accent-subtle: var(--blue-50);
+  --accent-subtle-hover: var(--blue-100);
+  --accent-subtle-text: var(--blue-700);
+
+  /* Positive (save / sync) and danger */
+  --positive: var(--green-600);
+  --positive-hover: var(--green-700);
+  --positive-active: var(--green-800);
+  --danger: var(--red-600);
+  --danger-hover: var(--red-700);
+  --danger-active: var(--red-800);
+  --danger-subtle: var(--red-50);
+
+  /* Icons — never use raw hex for icon colour */
+  --icon-default: var(--gray-500);
+  --icon-strong: var(--gray-700);
+  --icon-accent: var(--blue-600);
+  --icon-on-accent: var(--white);
+  --icon-success: var(--green-600);
+  --icon-warning: var(--amber-700);
+  --icon-danger: var(--red-600);
+  --icon-nav: var(--navy-text-muted);
+  --icon-nav-active: var(--white);
+
+  /* Navigation (sidebar) */
+  --nav-bg: var(--navy-900);
+  --nav-border: var(--navy-700);
+  --nav-text: var(--navy-text);
+  --nav-text-muted: var(--navy-text-muted);
+  --nav-text-active: var(--white);
+  --nav-item-hover: var(--navy-800);
+  --nav-item-active: var(--navy-600);
+  --nav-indicator: var(--blue-300);
+
+  /* Focus */
+  --focus-color: var(--blue-500);
+
+  /* Badges: subtle bg / fg / solid */
+  --badge-neutral-bg: var(--gray-100);
+  --badge-neutral-fg: var(--gray-700);
+  --badge-neutral-solid: var(--gray-600);
+  --badge-accent-bg: var(--blue-50);
+  --badge-accent-fg: var(--blue-700);
+  --badge-accent-solid: var(--blue-600);
+  --badge-info-bg: var(--sky-50);
+  --badge-info-fg: var(--sky-700);
+  --badge-info-solid: var(--sky-700);
+  --badge-success-bg: var(--green-50);
+  --badge-success-fg: var(--green-700);
+  --badge-success-solid: var(--green-600);
+  --badge-warning-bg: var(--amber-50);
+  --badge-warning-fg: var(--amber-700);
+  --badge-warning-solid: var(--amber-700);
+  --badge-danger-bg: var(--red-50);
+  --badge-danger-fg: var(--red-600);
+  --badge-danger-solid: var(--red-600);
+  --badge-violet-bg: var(--violet-50);
+  --badge-violet-fg: var(--violet-700);
+  --badge-violet-solid: var(--violet-700);
+
+  --tooltip-bg: var(--navy-900);
+  --tooltip-fg: var(--white);
+  --skeleton: var(--gray-100);
+  --skeleton-shine: var(--gray-25);
+
+  /* Typography */
+  --font-sans: 'Inter', 'Inter Fallback', system-ui, sans-serif;
+  --font-numeric: tabular-nums slashed-zero;
+  /* Optical size axis: display cut at >= 24px, text cut below */
+  --opsz-display: 'opsz' 32;
+  --opsz-text: 'opsz' 14;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  --kpi-size: 32px;      --kpi-lh: 40px;      --kpi-tracking: -0.02em;
+  --title-size: 24px;    --title-lh: 32px;    --title-tracking: -0.01em;
+  --heading-size: 20px;  --heading-lh: 28px;
+  --body-lg-size: 16px;  --body-lg-lh: 24px;
+  --body-size: 14px;     --body-lh: 20px;
+  --caption-size: 12px;  --caption-lh: 16px;  --caption-tracking: 0.04em;
+
+  /* 4px grid */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* One radius scale */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-full: 9999px;
+
+  /* One shadow level — floating layers only (action bar, tooltip, menus) */
+  --shadow-1: 0 4px 12px rgb(16 24 40 / 0.08), 0 1px 2px rgb(16 24 40 / 0.06);
+
+  /* One focus ring */
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+
+  --control-sm: 32px;
+  --control-md: 40px;
+  --control-lg: 48px;
+  --icon-16: 16px;
+  --icon-20: 20px;
+  --icon-24: 24px;
+
+  --sidebar-width: 200px;
+  --header-height: 72px;
+  --content-max: 1280px;
+
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+
+.t-kpi { font: var(--weight-semibold) var(--kpi-size)/var(--kpi-lh) var(--font-sans); letter-spacing: var(--kpi-tracking); font-variation-settings: var(--opsz-display); }
+.t-title { font: var(--weight-semibold) var(--title-size)/var(--title-lh) var(--font-sans); letter-spacing: var(--title-tracking); font-variation-settings: var(--opsz-display); }
+.t-heading { font: var(--weight-semibold) var(--heading-size)/var(--heading-lh) var(--font-sans); font-variation-settings: var(--opsz-text); }
+.t-body-lg { font: var(--weight-regular) var(--body-lg-size)/var(--body-lg-lh) var(--font-sans); }
+.t-body { font: var(--weight-regular) var(--body-size)/var(--body-lh) var(--font-sans); }
+.t-label { font: var(--weight-medium) var(--body-size)/var(--body-lh) var(--font-sans); }
+.t-caption { font: var(--weight-medium) var(--caption-size)/var(--caption-lh) var(--font-sans); letter-spacing: var(--caption-tracking); }
+.t-num { font-variant-numeric: var(--font-numeric); text-align: right; }
+
+/* Base */
+html {
+  font-family: var(--font-sans);
+  font-size: var(--body-size);
+  line-height: var(--body-lh);
+  font-variant-numeric: var(--font-numeric);
+  font-variation-settings: var(--opsz-text);
+  color: var(--text-primary);
+  background: var(--bg-app);
+  -webkit-font-smoothing: antialiased;
+}
+:focus-visible { outline: var(--focus-ring-width) solid var(--focus-color); outline-offset: var(--focus-ring-offset); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+/* Phosphor glyphs sit on the text baseline like the old icon font did. */
+.ph, .ph-fill, .ph-duotone { vertical-align: -0.125em; }

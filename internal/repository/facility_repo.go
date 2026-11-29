@@ -68,13 +68,27 @@ func (r *FacilityRepository) Delete(id uuid.UUID) error {
 	return r.db.Delete(&models.Facility{}, "id = ?", id).Error
 }
 
-func (r *FacilityRepository) List(page, perPage int, search string) ([]models.Facility, int64, error) {
-	var facilities []models.Facility
-	var total int64
+// FacilityFilter narrows a facility listing. Empty fields do not filter.
+type FacilityFilter struct {
+	Search    string
+	Levels    []string // any of; "NONE" matches facilities with no level
+	Districts []string // any of (case-insensitive)
+	Sort      string   // name (default), district, level, newest
+}
 
-	q := r.db.Model(&models.Facility{})
-	if search != "" {
-		like := "%" + search + "%"
+var facilitySorts = map[string]string{
+	"name":     "name ASC",
+	"district": "LOWER(district) ASC, name ASC",
+	"level":    "level ASC, name ASC",
+	"newest":   "created_at DESC",
+}
+
+func (r *FacilityRepository) applyFilter(q *gorm.DB, scopeDistrict string, f FacilityFilter) *gorm.DB {
+	if d := strings.TrimSpace(scopeDistrict); d != "" {
+		q = q.Where("LOWER(TRIM(district)) = LOWER(?)", d)
+	}
+	if s := strings.TrimSpace(f.Search); s != "" {
+		like := "%" + s + "%"
 		q = q.Where(
 			r.db.Where("name ILIKE ?", like).
 				Or("code ILIKE ?", like).
@@ -82,37 +96,94 @@ func (r *FacilityRepository) List(page, perPage int, search string) ([]models.Fa
 				Or("subcounty ILIKE ?", like),
 		)
 	}
+	if len(f.Levels) > 0 {
+		var levels []string
+		none := false
+		for _, l := range f.Levels {
+			if strings.EqualFold(strings.TrimSpace(l), "NONE") {
+				none = true
+			} else if l = strings.TrimSpace(l); l != "" {
+				levels = append(levels, l)
+			}
+		}
+		switch {
+		case none && len(levels) > 0:
+			q = q.Where("(TRIM(level) IN ? OR COALESCE(TRIM(level), '') = '')", levels)
+		case none:
+			q = q.Where("COALESCE(TRIM(level), '') = ''")
+		case len(levels) > 0:
+			q = q.Where("TRIM(level) IN ?", levels)
+		}
+	}
+	if len(f.Districts) > 0 {
+		var ds []string
+		for _, d := range f.Districts {
+			if d = strings.ToLower(strings.TrimSpace(d)); d != "" {
+				ds = append(ds, d)
+			}
+		}
+		if len(ds) > 0 {
+			q = q.Where("LOWER(TRIM(district)) IN ?", ds)
+		}
+	}
+	return q
+}
 
-	q.Count(&total)
+// ListFiltered lists facilities matching f. A non-empty scopeDistrict limits the
+// listing to that district whatever f says.
+func (r *FacilityRepository) ListFiltered(page, perPage int, scopeDistrict string, f FacilityFilter) ([]models.Facility, int64, error) {
+	var facilities []models.Facility
+	var total int64
 
-	err := q.Order("name ASC").
+	q := r.applyFilter(r.db.Model(&models.Facility{}), scopeDistrict, f)
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	order, ok := facilitySorts[f.Sort]
+	if !ok {
+		order = facilitySorts["name"]
+	}
+	err := q.Order(order).
 		Offset((page - 1) * perPage).
 		Limit(perPage).
 		Find(&facilities).Error
 	return facilities, total, err
 }
 
+func (r *FacilityRepository) List(page, perPage int, search string) ([]models.Facility, int64, error) {
+	return r.ListFiltered(page, perPage, "", FacilityFilter{Search: search})
+}
+
 // ListByDistrict lists facilities whose district matches (case-insensitive, trimmed).
 func (r *FacilityRepository) ListByDistrict(page, perPage int, district, search string) ([]models.Facility, int64, error) {
-	var facilities []models.Facility
-	var total int64
-	d := strings.TrimSpace(district)
-	q := r.db.Model(&models.Facility{}).Where("LOWER(TRIM(district)) = LOWER(?)", d)
-	if search != "" {
-		like := "%" + search + "%"
-		q = q.Where(
-			r.db.Where("name ILIKE ?", like).
-				Or("code ILIKE ?", like).
-				Or("district ILIKE ?", like).
-				Or("subcounty ILIKE ?", like),
-		)
+	return r.ListFiltered(page, perPage, district, FacilityFilter{Search: search})
+}
+
+// FacetCount is one distinct value of a column and how many rows have it.
+type FacetCount struct {
+	Value string `json:"value"`
+	Total int64  `json:"total"`
+}
+
+// FacilityFacets holds the distinct levels and districts in a scope, for filter menus.
+type FacilityFacets struct {
+	Levels    []FacetCount `json:"levels"`
+	Districts []FacetCount `json:"districts"`
+}
+
+// Facets counts facilities by level and by district within scopeDistrict (all facilities when empty).
+func (r *FacilityRepository) Facets(scopeDistrict string) (FacilityFacets, error) {
+	out := FacilityFacets{Levels: []FacetCount{}, Districts: []FacetCount{}}
+	base := func() *gorm.DB {
+		return r.applyFilter(r.db.Model(&models.Facility{}), scopeDistrict, FacilityFilter{})
 	}
-	q.Count(&total)
-	err := q.Order("name ASC").
-		Offset((page - 1) * perPage).
-		Limit(perPage).
-		Find(&facilities).Error
-	return facilities, total, err
+	if err := base().Select("COALESCE(TRIM(level), '') AS value, COUNT(*) AS total").
+		Group("value").Order("value").Scan(&out.Levels).Error; err != nil {
+		return out, err
+	}
+	err := base().Select("COALESCE(TRIM(district), '') AS value, COUNT(*) AS total").
+		Group("value").Order("value").Scan(&out.Districts).Error
+	return out, err
 }
 
 // FindIDsByDistrict returns all facility IDs in the given district.

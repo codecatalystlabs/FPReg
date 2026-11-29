@@ -61,6 +61,10 @@ func (h *UserHandler) Create(c *gin.Context) {
 // @Param        page query int false "Page"
 // @Param        per_page query int false "Per page"
 // @Param        facility_id query string false "Filter by facility"
+// @Param        search query string false "Search by name or email"
+// @Param        role query string false "Comma-separated roles (any of)"
+// @Param        status query string false "active or inactive"
+// @Param        sort query string false "newest (default), name, role"
 // @Success      200  {object} utils.APIResponse
 // @Router       /api/v1/users [get]
 func (h *UserHandler) List(c *gin.Context) {
@@ -104,7 +108,18 @@ func (h *UserHandler) List(c *gin.Context) {
 		}
 	}
 
-	users, total, err := h.userSvc.List(page, perPage, facilityID, districtScope)
+	f := repository.UserFilter{Search: c.Query("search"), Sort: c.Query("sort")}
+	for _, r := range csvParam(c.Query("role")) {
+		f.Roles = append(f.Roles, strings.ToLower(r))
+	}
+	switch c.Query("status") {
+	case "active":
+		f.Active = boolPtr(true)
+	case "inactive":
+		f.Active = boolPtr(false)
+	}
+
+	users, total, err := h.userSvc.List(page, perPage, facilityID, districtScope, f)
 	if err != nil {
 		utils.RespondError(c, http.StatusInternalServerError, "Failed to list users")
 		return

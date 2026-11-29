@@ -4,540 +4,554 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>New Registration – HMIS FP Register</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
-  <link href="{{.BasePath}}/static/css/style.css" rel="stylesheet">
+  {{template "head_assets" .}}
 </head>
-<body>
-  <!-- Sidebar -->
-  <div class="sidebar" id="sidebar">
-    <div class="brand"><i class="bi bi-heart-pulse"></i> FP Register <span class="badge bg-info">v1.0</span></div>
-    <nav class="mt-2">
-      <div class="nav-section">Main</div>
-      <a href="{{.BasePath}}/dashboard" class="nav-link"><i class="bi bi-speedometer2"></i> Dashboard</a>
-      <a href="{{.BasePath}}/register" class="nav-link"><i class="bi bi-plus-circle"></i> New Entry</a>
-      <a href="{{.BasePath}}/submissions" class="nav-link"><i class="bi bi-table"></i> Submissions</a>
-      <a href="{{.BasePath}}/guide" class="nav-link"><i class="bi bi-book"></i> Guide</a>
-      <div class="nav-section">Reports</div>
-      <a href="{{.BasePath}}/reports/fp-monthly" class="nav-link"><i class="bi bi-graph-up"></i> FP Monthly Report</a>
-      <div class="nav-section admin-only">Administration</div>
-      <a href="{{.BasePath}}/admin/users" class="nav-link admin-only"><i class="bi bi-people"></i> Users</a>
-      <a href="{{.BasePath}}/admin/facilities" class="nav-link superadmin-only"><i class="bi bi-hospital"></i> Facilities</a>
-      <a href="{{.BasePath}}/admin/audit-logs" class="nav-link admin-only facility-admin-audit"><i class="bi bi-shield-check"></i> Audit Logs</a>
-    </nav>
-    <div class="user-info">
-      <div class="fw-semibold user-name"></div>
-      <small class="user-role text-capitalize opacity-75"></small>
-      <div class="mt-1"><a href="#" onclick="App.logout()" class="text-danger text-decoration-none" style="font-size:.78rem"><i class="bi bi-box-arrow-left"></i> Sign Out</a></div>
+<body class="app-shell">
+  <header class="top-bar">
+    {{template "topbar_brand" .}}
+    <div class="top-bar-title">
+      <div class="page-heading">
+        <div class="page-crumb">Main · New entry</div>
+        <h1 class="page-title">New FP registration</h1>
+      </div>
     </div>
-  </div>
+    <div class="top-bar-actions">
+      <div class="meta-chip" title="Facility"><i class="ph ph-hospital" aria-hidden="true"></i><span class="user-facility"></span></div>
+    </div>
+  </header>
+
+  {{template "sidebar" .}}
 
   <div class="main-content">
-    <div class="top-bar">
-      <div>
-        <button class="btn btn-sm btn-outline-secondary d-lg-none me-2" onclick="document.getElementById('sidebar').classList.toggle('show')"><i class="bi bi-list"></i></button>
-        <strong>New FP Registration</strong>
-      </div>
-      <span class="text-muted" style="font-size:.8rem"><i class="bi bi-hospital me-1"></i><span class="user-facility"></span></span>
-    </div>
+    <main class="content-area" id="main" tabindex="-1">
+      <div class="entry-layout">
+        <form id="registrationForm" class="entry-main" novalidate>
 
-    <div class="content-area">
-      <form id="registrationForm" novalidate>
-
-        <!-- Section 1: Visit Info -->
-        <div class="form-section">
-          <div class="section-header"><i class="bi bi-calendar-event"></i> Visit Information</div>
-          <div class="section-body">
-            <div class="row g-3">
-              <div class="col-md-4">
-                <label for="visit_date" class="form-label">Visit Date *</label>
-                <input type="date" class="form-control" id="visit_date" required>
-              </div>
-              <div class="col-md-4">
-                <div class="form-check mt-4">
-                  <input class="form-check-input" type="checkbox" id="is_visitor">
-                  <label class="form-check-label" for="is_visitor">Visitor (no client number)</label>
+          <!-- 1 · Visit information -->
+          <section class="form-section" id="sec-1" aria-labelledby="sec-1-title">
+            <div class="section-header">
+              <span class="section-num" aria-hidden="true">1</span>
+              <h2 class="section-title" id="sec-1-title">Visit information</h2>
+            </div>
+            <div class="section-body">
+              <div class="field-grid cols-240">
+                <div class="field">
+                  <label for="visit_date" class="form-label">Visit date <span class="req">*</span></label>
+                  <input type="date" class="form-control" id="visit_date" required>
                 </div>
-                <div class="form-text">Tick if the client will not return for refills at this facility</div>
+                <div class="choice-inline">
+                  <input type="checkbox" class="sr-input" id="is_visitor">
+                  <label class="choice-card" for="is_visitor">
+                    <i class="ph ph-square choice-icon off" aria-hidden="true"></i>
+                    <i class="ph-fill ph-check-square choice-icon on" aria-hidden="true"></i>
+                    <span class="choice-text">
+                      <span class="choice-title">Visitor (no client number)</span>
+                      <span class="choice-hint">Tick if the client will not return for refills at this facility</span>
+                    </span>
+                  </label>
+                </div>
               </div>
             </div>
-          </div>
-        </div>
+          </section>
 
-        <!-- District biostatistician: choose which facility this registration belongs to -->
-        <div class="form-section d-none" id="district_entry_facility_section">
-          <div class="section-header"><i class="bi bi-hospital"></i> Reporting facility</div>
-          <div class="section-body">
-            <div class="row g-3">
-              <div class="col-md-8">
-                <label for="entry_facility_id" class="form-label">Facility *</label>
-                <select class="form-select" id="entry_facility_id">
+          <!-- District biostatistician: choose which facility this registration belongs to -->
+          <section class="form-section d-none" id="district_entry_facility_section" aria-labelledby="sec-fac-title">
+            <div class="section-header">
+              <span class="section-num" aria-hidden="true"><i class="ph ph-hospital"></i></span>
+              <h2 class="section-title" id="sec-fac-title">Reporting facility</h2>
+            </div>
+            <div class="section-body">
+              <div class="field" style="max-width:560px">
+                <label for="entry_facility_id" class="form-label">Facility <span class="req">*</span></label>
+                <select class="form-select" id="entry_facility_id" aria-describedby="entry_facility_help">
                   <option value="">Select facility in your district…</option>
                 </select>
-                <div class="form-text">Registrations are stored under the selected facility.</div>
+                <div class="form-text" id="entry_facility_help">Registrations are stored under the selected facility.</div>
               </div>
             </div>
-          </div>
-        </div>
+          </section>
 
-        <!-- Section 2: Client Information (Cols 3-7) -->
-        <div class="form-section">
-          <div class="section-header"><i class="bi bi-person"></i> Client Information <span class="badge bg-light text-dark">Columns 2–7</span></div>
-          <div class="section-body">
-            <div class="row g-3">
-              <div class="col-md-4">
-                <label for="nin" class="form-label">NIN</label>
-                <input type="text" class="form-control" id="nin" placeholder="National ID Number">
-                <div class="form-text">From client's national ID card</div>
-              </div>
-              <div class="col-md-4">
-                <label for="surname" class="form-label">Surname *</label>
-                <input type="text" class="form-control" id="surname" required>
-              </div>
-              <div class="col-md-4">
-                <label for="given_name" class="form-label">Given Name *</label>
-                <input type="text" class="form-control" id="given_name" required>
-              </div>
-              <div class="col-md-4">
-                <label for="phone_number" class="form-label">Phone Number</label>
-                <input type="tel" class="form-control" id="phone_number" placeholder="e.g. 0772123456">
-              </div>
-              <div class="col-md-2">
-                <label for="sex" class="form-label">Sex *</label>
-                <select class="form-select" id="sex" required>
-                  <option value="">Select</option>
-                  <option value="F">Female</option>
-                  <option value="M">Male</option>
-                </select>
-              </div>
-              <div class="col-md-2">
-                <label for="age" class="form-label">Age (years) *</label>
-                <input type="number" class="form-control" id="age" min="10" max="120" required>
-              </div>
+          <!-- 2 · Client information (Cols 2–7) -->
+          <section class="form-section" id="sec-2" aria-labelledby="sec-2-title">
+            <div class="section-header">
+              <span class="section-num" aria-hidden="true">2</span>
+              <h2 class="section-title" id="sec-2-title">Client information</h2>
+              <span class="col-pill">Columns 2–7</span>
             </div>
-            <hr class="my-3">
-            <h6 class="text-muted mb-2" style="font-size:.8rem">Physical Address</h6>
-            <div class="row g-3">
-              <div class="col-md-3">
-                <label for="village" class="form-label">Village / Cell / Zone</label>
-                <input type="text" class="form-control" id="village">
-              </div>
-              <div class="col-md-3">
-                <label for="parish" class="form-label">Parish / Ward</label>
-                <input type="text" class="form-control" id="parish">
-              </div>
-              <div class="col-md-3">
-                <label for="subcounty" class="form-label">Subcounty / Division</label>
-                <input type="text" class="form-control" id="subcounty">
-              </div>
-              <div class="col-md-3">
-                <label for="district" class="form-label">District / City</label>
-                <input type="text" class="form-control" id="district">
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Section 3: Visit Type (Cols 8-11) -->
-        <div class="form-section">
-          <div class="section-header"><i class="bi bi-clipboard2-check"></i> Visit Type & History <span class="badge bg-light text-dark">Columns 8–11</span></div>
-          <div class="section-body">
-            <div class="row g-3">
-              <div class="col-md-3">
-                <div class="form-check">
-                  <input class="form-check-input" type="checkbox" id="is_new_user">
-                  <label class="form-check-label fw-semibold" for="is_new_user">New User</label>
+            <div class="section-body stack">
+              <div class="field-grid">
+                <div class="field">
+                  <label for="nin" class="form-label">NIN</label>
+                  <input type="text" class="form-control" id="nin" placeholder="National ID number" autocomplete="off" spellcheck="false" aria-describedby="nin_help">
+                  <div class="form-text" id="nin_help">From client’s national ID card</div>
                 </div>
-                <div class="form-text">First-time FP user ever</div>
-              </div>
-              <div class="col-md-3">
-                <div class="form-check">
-                  <input class="form-check-input" type="checkbox" id="is_revisit">
-                  <label class="form-check-label fw-semibold" for="is_revisit">Revisit</label>
+                <div class="field">
+                  <label for="surname" class="form-label">Surname</label>
+                  <input type="text" class="form-control" id="surname" autocomplete="off" maxlength="100">
                 </div>
-                <div class="form-text">Has used a modern FP method before</div>
-              </div>
-              <div class="col-md-3" id="previous_method_group">
-                <label for="previous_method" class="form-label">Previous Method</label>
-                <select class="form-select" id="previous_method">
-                  <option value="">Select method</option>
-                </select>
-                <div class="form-text">Required for revisit clients</div>
-              </div>
-              <div class="col-md-3">
-                <label for="hts_code" class="form-label">HIV Testing (HTS)</label>
-                <select class="form-select" id="hts_code">
-                  <option value="">Select</option>
-                </select>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Section 4: Counseling (Col 12-13) -->
-        <div class="form-section">
-          <div class="section-header"><i class="bi bi-chat-dots"></i> FP Counseling & Method Switching <span class="badge bg-light text-dark">Columns 12–13</span></div>
-          <div class="section-body">
-            <div class="row g-3">
-              <div class="col-md-6">
-                <label class="form-label">Counseling Type</label>
-                <div class="d-flex gap-4">
-                  <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="counseling_individual">
-                    <label class="form-check-label" for="counseling_individual">Individually</label>
-                  </div>
-                  <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="counseling_as_couple">
-                    <label class="form-check-label" for="counseling_as_couple">As Couple</label>
-                  </div>
+                <div class="field">
+                  <label for="given_name" class="form-label">Given name</label>
+                  <input type="text" class="form-control" id="given_name" autocomplete="off" maxlength="100">
                 </div>
-              </div>
-              <div class="col-md-6">
-                <label class="form-label">Topics Counseled</label>
-                <div class="d-flex flex-wrap gap-3">
-                  <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="counseling_om">
-                    <label class="form-check-label" for="counseling_om" title="Options/Methods available">OM</label>
-                  </div>
-                  <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="counseling_se">
-                    <label class="form-check-label" for="counseling_se" title="Possible side effects">SE</label>
-                  </div>
-                  <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="counseling_wd">
-                    <label class="form-check-label" for="counseling_wd" title="What to do with side effects">WD</label>
-                  </div>
-                  <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="counseling_ms">
-                    <label class="form-check-label" for="counseling_ms" title="Method switch possibility">MS</label>
-                  </div>
+                <div class="field">
+                  <label for="phone_number" class="form-label">Phone number</label>
+                  <input type="tel" class="form-control" id="phone_number" placeholder="e.g. 0772123456" autocomplete="off" inputmode="tel">
                 </div>
-              </div>
-            </div>
-            <hr class="my-3">
-            <div class="row g-3">
-              <div class="col-md-3">
-                <div class="form-check">
-                  <input class="form-check-input" type="checkbox" id="is_switching">
-                  <label class="form-check-label fw-semibold" for="is_switching">Switching Method</label>
-                </div>
-              </div>
-              <div class="col-md-4" id="switching_reason_group">
-                <label for="switching_reason" class="form-label">Reason for Switching</label>
-                <select class="form-select" id="switching_reason">
-                  <option value="">Select reason</option>
-                </select>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Section 5: Contraceptives Dispensed (Cols 14-20) -->
-        <div class="form-section">
-          <div class="section-header"><i class="bi bi-capsule"></i> Contraceptives Dispensed <span class="badge bg-light text-dark">Columns 14–20</span></div>
-          <div class="section-body">
-            <!-- Oral Pills -->
-            <div id="pills_group">
-              <h6 class="fw-semibold text-primary mb-2" style="font-size:.85rem"><i class="bi bi-circle"></i> Oral Pills (Cycles Dispensed)</h6>
-              <div class="row g-3 mb-3">
-                <div class="col-md-3">
-                  <label for="pills_coc_cycles" class="form-label">CoCs (Combined)</label>
-                  <input type="number" class="form-control" id="pills_coc_cycles" min="0" max="3" value="0">
-                </div>
-                <div class="col-md-3">
-                  <label for="pills_pop_cycles" class="form-label">POP (Progestogen)</label>
-                  <input type="number" class="form-control" id="pills_pop_cycles" min="0" max="3" value="0">
-                </div>
-                <div class="col-md-3">
-                  <label for="pills_ecp_pieces" class="form-label">ECP (Emergency)</label>
-                  <input type="number" class="form-control" id="pills_ecp_pieces" min="0" max="1" value="0">
-                </div>
-              </div>
-            </div>
-
-            <!-- Condoms -->
-            <div id="condoms_group">
-              <h6 class="fw-semibold text-primary mb-2" style="font-size:.85rem"><i class="bi bi-shield-check"></i> Condoms (Units)</h6>
-              <div class="row g-3 mb-3">
-                <div class="col-md-3">
-                  <label for="condoms_male_units" class="form-label">Male Condoms</label>
-                  <input type="number" class="form-control" id="condoms_male_units" min="0" max="144" value="0">
-                </div>
-                <div class="col-md-3">
-                  <label for="condoms_female_units" class="form-label">Female Condoms</label>
-                  <input type="number" class="form-control" id="condoms_female_units" min="0" value="0">
-                </div>
-              </div>
-            </div>
-
-            <!-- Injectables -->
-            <div id="injectables_group">
-              <h6 class="fw-semibold text-primary mb-2" style="font-size:.85rem"><i class="bi bi-droplet"></i> Injectables (Doses)</h6>
-              <div class="row g-3 mb-3">
-                <div class="col-md-3">
-                  <label for="injectable_dmpa_im_doses" class="form-label">DMPA-IM (3 Mo)</label>
-                  <input type="number" class="form-control" id="injectable_dmpa_im_doses" min="0" max="1" value="0">
-                </div>
-                <div class="col-md-3">
-                  <label for="injectable_dmpa_sc_pa_doses" class="form-label">DMPA-SC PA</label>
-                  <input type="number" class="form-control" id="injectable_dmpa_sc_pa_doses" min="0" max="4" value="0">
-                  <div class="form-text">Provider Administered</div>
-                </div>
-                <div class="col-md-3">
-                  <label for="injectable_dmpa_sc_si_doses" class="form-label">DMPA-SC SI</label>
-                  <input type="number" class="form-control" id="injectable_dmpa_sc_si_doses" min="0" max="4" value="0">
-                  <div class="form-text">Self-Injected</div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Implants -->
-            <div id="implants_group">
-              <h6 class="fw-semibold text-primary mb-2" style="font-size:.85rem"><i class="bi bi-bandaid"></i> Implants</h6>
-              <div class="row g-3 mb-3">
-                <div class="col-md-3">
-                  <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="implant_3_years">
-                    <label class="form-check-label" for="implant_3_years">3 Years</label>
-                  </div>
-                </div>
-                <div class="col-md-3">
-                  <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="implant_5_years">
-                    <label class="form-check-label" for="implant_5_years">5 Years</label>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- IUDs -->
-            <div id="iuds_group">
-              <h6 class="fw-semibold text-primary mb-2" style="font-size:.85rem"><i class="bi bi-pentagon"></i> Intra-Uterine Devices (IUDs)</h6>
-              <div class="row g-3 mb-3">
-                <div class="col-md-3">
-                  <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="iud_copper_t">
-                    <label class="form-check-label" for="iud_copper_t">Copper-T</label>
-                  </div>
-                </div>
-                <div class="col-md-3">
-                  <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="iud_hormonal_3_years">
-                    <label class="form-check-label" for="iud_hormonal_3_years">Hormonal (3 Yr)</label>
-                  </div>
-                </div>
-                <div class="col-md-3">
-                  <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="iud_hormonal_5_years">
-                    <label class="form-check-label" for="iud_hormonal_5_years">Hormonal (5 Yr)</label>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Sterilization -->
-            <div id="permanent_group">
-              <h6 class="fw-semibold text-primary mb-2" style="font-size:.85rem"><i class="bi bi-lock"></i> Permanent Methods</h6>
-              <div class="row g-3 mb-3">
-                <div class="col-md-3" id="tubal_ligation_group">
-                  <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="tubal_ligation">
-                    <label class="form-check-label" for="tubal_ligation">Tubal Ligation</label>
-                  </div>
-                </div>
-                <div class="col-md-3" id="vasectomy_group">
-                  <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="vasectomy">
-                    <label class="form-check-label" for="vasectomy">Vasectomy</label>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- FAM -->
-            <div id="fam_group">
-              <h6 class="fw-semibold text-primary mb-2" style="font-size:.85rem"><i class="bi bi-calendar-heart"></i> Fertility Awareness Methods</h6>
-              <div class="row g-3">
-                <div class="col-md-3">
-                  <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="fam_standard_days">
-                    <label class="form-check-label" for="fam_standard_days">Standard Days</label>
-                  </div>
-                </div>
-                <div class="col-md-3">
-                  <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="fam_lam">
-                    <label class="form-check-label" for="fam_lam">LAM</label>
-                  </div>
-                </div>
-                <div class="col-md-3">
-                  <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="fam_two_day">
-                    <label class="form-check-label" for="fam_two_day">Two Day Method</label>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Section 6: Post-Pregnancy FP (Col 21) -->
-        <div class="form-section" id="post_preg_section">
-          <div class="section-header"><i class="bi bi-heart"></i> Post-Pregnancy Family Planning <span class="badge bg-light text-dark">Column 21</span></div>
-          <div class="section-body">
-            <div class="row g-3">
-              <div class="col-md-4">
-                <label for="postpartum_fp_timing" class="form-label">Post-Partum FP Timing (either this or post-abortion)</label>
-                <select class="form-select" id="postpartum_fp_timing">
-                  <option value="">Not applicable</option>
-                </select>
-              </div>
-              <div class="col-md-4">
-                <label for="post_abortion_fp_timing" class="form-label">Post-Abortion FP Timing (either this or post-partum)</label>
-                <select class="form-select" id="post_abortion_fp_timing">
-                  <option value="">Not applicable</option>
-                </select>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Section 7: LARC Removal (Col 22) -->
-        <div class="form-section" id="larc_section">
-          <div class="section-header"><i class="bi bi-arrow-repeat"></i> LARC Removal <span class="badge bg-light text-dark">Column 22</span></div>
-          <div class="section-body">
-            <div class="row g-3">
-              <div class="col-md-3">
-                <label for="implant_removal_reason" class="form-label">Implant Removal Reason</label>
-                <select class="form-select" id="implant_removal_reason">
-                  <option value="">None</option>
-                </select>
-              </div>
-              <div class="col-md-3" id="implant_timing_group">
-                <label for="implant_removal_timing" class="form-label">Implant Removal Timing</label>
-                <select class="form-select" id="implant_removal_timing">
-                  <option value="">Select</option>
-                </select>
-              </div>
-              <div class="col-md-3">
-                <label for="iud_removal_reason" class="form-label">IUD Removal Reason</label>
-                <select class="form-select" id="iud_removal_reason">
-                  <option value="">None</option>
-                </select>
-              </div>
-              <div class="col-md-3" id="iud_timing_group">
-                <label for="iud_removal_timing" class="form-label">IUD Removal Timing</label>
-                <select class="form-select" id="iud_removal_timing">
-                  <option value="">Select</option>
-                </select>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Section 8: Side Effects (Col 23) -->
-        <div class="form-section">
-          <div class="section-header"><i class="bi bi-exclamation-triangle"></i> Side Effects <span class="badge bg-light text-dark">Column 23</span></div>
-          <div class="section-body">
-            <div id="side_effects_group" class="d-flex flex-wrap gap-2">
-              <!-- Populated by JS -->
-            </div>
-          </div>
-        </div>
-
-        <!-- Section 9: Cancer Screening & STI (Cols 24-25) -->
-        <div class="form-section">
-          <div class="section-header"><i class="bi bi-activity"></i> Other Services <span class="badge bg-light text-dark">Columns 24–25</span></div>
-          <div class="section-body">
-            <div id="cervical_screening_section">
-              <h6 class="fw-semibold text-primary mb-2" style="font-size:.85rem">Cervical Cancer Screening</h6>
-              <div class="row g-3 mb-3">
-                <div class="col-md-3">
-                  <label for="cervical_screening_method" class="form-label">Method Screened</label>
-                  <select class="form-select" id="cervical_screening_method">
-                    <option value="">Not done</option>
-                  </select>
-                </div>
-                <div class="col-md-3">
-                  <label for="cervical_cancer_status" class="form-label">Status</label>
-                  <select class="form-select" id="cervical_cancer_status">
+                <div class="field">
+                  <span class="form-label" id="sex_label">Sex <span class="req">*</span></span>
+                  <select class="visually-hidden" id="sex" required tabindex="-1" aria-hidden="true">
                     <option value="">Select</option>
+                    <option value="F">Female</option>
+                    <option value="M">Male</option>
+                  </select>
+                  <div class="segmented" role="radiogroup" aria-labelledby="sex_label">
+                    <input type="radio" class="sr-input" name="sex_choice" id="sex_f" value="F">
+                    <label for="sex_f">Female</label>
+                    <input type="radio" class="sr-input" name="sex_choice" id="sex_m" value="M">
+                    <label for="sex_m">Male</label>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="age_group" class="form-label">Age group <span class="req">*</span></label>
+                  <select class="form-select" id="age_group" required aria-describedby="age_group_help">
+                    <option value="">Select age group</option>
+                  </select>
+                  <div class="form-text" id="age_group_help" hidden>For female clients the oldest age group is 25–49.</div>
+                </div>
+              </div>
+              <div class="subgroup" role="group" aria-labelledby="addr_title">
+                <h3 class="subgroup-title" id="addr_title"><i class="ph ph-map-pin" aria-hidden="true"></i>Physical address</h3>
+                <div class="field-grid cols-180">
+                  <div class="field">
+                    <label for="village" class="form-label">Village / Cell / Zone</label>
+                    <input type="text" class="form-control" id="village" autocomplete="off">
+                  </div>
+                  <div class="field">
+                    <label for="parish" class="form-label">Parish / Ward</label>
+                    <input type="text" class="form-control" id="parish" autocomplete="off">
+                  </div>
+                  <div class="field">
+                    <label for="subcounty" class="form-label">Subcounty / Division</label>
+                    <input type="text" class="form-control" id="subcounty" autocomplete="off">
+                  </div>
+                  <div class="field">
+                    <label for="district" class="form-label">District / City</label>
+                    <input type="text" class="form-control" id="district" autocomplete="off">
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 3 · Visit type & history (Cols 8–11) -->
+          <section class="form-section" id="sec-3" aria-labelledby="sec-3-title">
+            <div class="section-header">
+              <span class="section-num" aria-hidden="true">3</span>
+              <h2 class="section-title" id="sec-3-title">Visit type &amp; history</h2>
+              <span class="col-pill">Columns 8–11</span>
+            </div>
+            <div class="section-body">
+              <div class="field-grid choice-row">
+                <div class="choice-cell">
+                  <input type="checkbox" class="sr-input" id="is_new_user">
+                  <label class="choice-card" for="is_new_user">
+                    <i class="ph ph-user-plus choice-icon off" aria-hidden="true"></i>
+                    <i class="ph-fill ph-check-circle choice-icon on" aria-hidden="true"></i>
+                    <span class="choice-text">
+                      <span class="choice-title">New user</span>
+                      <span class="choice-hint">First-time FP user ever</span>
+                    </span>
+                  </label>
+                </div>
+                <div class="choice-cell">
+                  <input type="checkbox" class="sr-input" id="is_revisit">
+                  <label class="choice-card" for="is_revisit">
+                    <i class="ph ph-arrows-clockwise choice-icon off" aria-hidden="true"></i>
+                    <i class="ph-fill ph-check-circle choice-icon on" aria-hidden="true"></i>
+                    <span class="choice-text">
+                      <span class="choice-title">Revisit</span>
+                      <span class="choice-hint">Has used a modern FP method before</span>
+                    </span>
+                  </label>
+                </div>
+                <div class="field" id="previous_method_group">
+                  <label for="previous_method" class="form-label">Previous method <span class="req">*</span></label>
+                  <select class="form-select" id="previous_method">
+                    <option value="">Select method</option>
                   </select>
                 </div>
-                <div class="col-md-3" id="cc_treatment_group">
-                  <label for="cervical_cancer_treatment" class="form-label">Treatment Given</label>
-                  <select class="form-select" id="cervical_cancer_treatment">
+                <div class="field">
+                  <label for="hts_code" class="form-label">HIV testing (HTS)</label>
+                  <select class="form-select" id="hts_code">
                     <option value="">Select</option>
                   </select>
                 </div>
               </div>
             </div>
+          </section>
 
-            <div id="breast_screening_section">
-              <h6 class="fw-semibold text-primary mb-2" style="font-size:.85rem">Breast Cancer Screening</h6>
-              <div class="row g-3 mb-3">
-                <div class="col-md-4">
-                  <label for="breast_cancer_screening" class="form-label">Breast Screening Result</label>
-                  <select class="form-select" id="breast_cancer_screening">
-                    <option value="">Not done</option>
+          <!-- 4 · Counseling & switching (Cols 12–13) -->
+          <section class="form-section" id="sec-4" aria-labelledby="sec-4-title">
+            <div class="section-header">
+              <span class="section-num" aria-hidden="true">4</span>
+              <h2 class="section-title" id="sec-4-title">FP counseling &amp; method switching</h2>
+              <span class="col-pill">Columns 12–13</span>
+            </div>
+            <div class="method-list">
+              <div class="method-row" role="group" aria-labelledby="cns_type_label">
+                <div class="method-label" id="cns_type_label">Counseling type</div>
+                <div class="method-options">
+                  <input type="checkbox" class="sr-input" id="counseling_individual">
+                  <label class="chip" for="counseling_individual"><i class="ph ph-circle off" aria-hidden="true"></i><i class="ph-fill ph-check-circle on" aria-hidden="true"></i>Individually</label>
+                  <input type="checkbox" class="sr-input" id="counseling_as_couple">
+                  <label class="chip" for="counseling_as_couple"><i class="ph ph-circle off" aria-hidden="true"></i><i class="ph-fill ph-check-circle on" aria-hidden="true"></i>As couple</label>
+                </div>
+              </div>
+              <div class="method-row" role="group" aria-labelledby="cns_topics_label">
+                <div class="method-label" id="cns_topics_label">Topics counseled</div>
+                <div>
+                  <div class="method-options">
+                    <input type="checkbox" class="sr-input" id="counseling_om">
+                    <label class="chip" for="counseling_om" title="Options/methods available"><i class="ph ph-circle off" aria-hidden="true"></i><i class="ph-fill ph-check-circle on" aria-hidden="true"></i><span class="chip-code">OM</span><span class="visually-hidden">: options or methods available</span></label>
+                    <input type="checkbox" class="sr-input" id="counseling_se">
+                    <label class="chip" for="counseling_se" title="Possible side effects"><i class="ph ph-circle off" aria-hidden="true"></i><i class="ph-fill ph-check-circle on" aria-hidden="true"></i><span class="chip-code">SE</span><span class="visually-hidden">: possible side effects</span></label>
+                    <input type="checkbox" class="sr-input" id="counseling_wd">
+                    <label class="chip" for="counseling_wd" title="What to do with side effects"><i class="ph ph-circle off" aria-hidden="true"></i><i class="ph-fill ph-check-circle on" aria-hidden="true"></i><span class="chip-code">WD</span><span class="visually-hidden">: what to do with side effects</span></label>
+                    <input type="checkbox" class="sr-input" id="counseling_ms">
+                    <label class="chip" for="counseling_ms" title="Method switch possibility"><i class="ph ph-circle off" aria-hidden="true"></i><i class="ph-fill ph-check-circle on" aria-hidden="true"></i><span class="chip-code">MS</span><span class="visually-hidden">: method switch possibility</span></label>
+                  </div>
+                  <p class="form-text mb-0" aria-hidden="true">OM options/methods · SE side effects · WD what to do with side effects · MS method switching</p>
+                </div>
+              </div>
+              <div class="method-row" role="group" aria-labelledby="cns_switch_label">
+                <div class="method-label" id="cns_switch_label">Switching</div>
+                <div class="field-grid cols-240 align-end">
+                  <div class="method-options">
+                    <input type="checkbox" class="sr-input" id="is_switching">
+                    <label class="chip" for="is_switching"><i class="ph ph-circle off" aria-hidden="true"></i><i class="ph-fill ph-check-circle on" aria-hidden="true"></i>Client is switching method</label>
+                  </div>
+                  <div class="field" id="switching_reason_group">
+                    <label for="switching_reason" class="form-label">Reason for switching</label>
+                    <select class="form-select" id="switching_reason">
+                      <option value="">Select reason</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 5 · FP methods provided (Cols 14–20) -->
+          <section class="form-section" id="sec-5" aria-labelledby="sec-5-title">
+            <div class="section-header">
+              <span class="section-num" aria-hidden="true">5</span>
+              <h2 class="section-title" id="sec-5-title">FP methods provided</h2>
+              <span class="section-meta" id="methodCountMeta" aria-live="polite">0 selected</span>
+              <span class="col-pill">Columns 14–20</span>
+            </div>
+            <div class="method-list">
+              <div class="method-row" id="pills_group" role="group" aria-labelledby="m_pills">
+                <div class="method-label" id="m_pills"><span>Oral pills<small>Cycles dispensed</small></span></div>
+                <div class="method-options">
+                  <div class="qty-field">
+                    <label for="pills_coc_cycles">CoCs<small>Combined</small></label>
+                    <input type="number" class="qty-input" id="pills_coc_cycles" min="0" max="3" value="0" inputmode="numeric">
+                    <span class="qty-unit">cycles</span>
+                  </div>
+                  <div class="qty-field">
+                    <label for="pills_pop_cycles">POP<small>Progestogen only</small></label>
+                    <input type="number" class="qty-input" id="pills_pop_cycles" min="0" max="3" value="0" inputmode="numeric">
+                    <span class="qty-unit">cycles</span>
+                  </div>
+                  <div class="qty-field">
+                    <label for="pills_ecp_pieces">ECP<small>Emergency</small></label>
+                    <input type="number" class="qty-input" id="pills_ecp_pieces" min="0" max="1" value="0" inputmode="numeric">
+                    <span class="qty-unit">pieces</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="method-row" id="condoms_group" role="group" aria-labelledby="m_condoms">
+                <div class="method-label" id="m_condoms"><span>Condoms<small>Units</small></span></div>
+                <div class="method-options">
+                  <div class="qty-field">
+                    <label for="condoms_male_units">Male condoms</label>
+                    <input type="number" class="qty-input" id="condoms_male_units" min="0" max="144" value="0" inputmode="numeric">
+                    <span class="qty-unit">units</span>
+                  </div>
+                  <div class="qty-field">
+                    <label for="condoms_female_units">Female condoms</label>
+                    <input type="number" class="qty-input" id="condoms_female_units" min="0" value="0" inputmode="numeric">
+                    <span class="qty-unit">units</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="method-row" id="injectables_group" role="group" aria-labelledby="m_inj">
+                <div class="method-label" id="m_inj"><span>Injectables<small>Doses</small></span></div>
+                <div class="method-options">
+                  <div class="qty-field">
+                    <label for="injectable_dmpa_im_doses">DMPA-IM<small>3 months</small></label>
+                    <input type="number" class="qty-input" id="injectable_dmpa_im_doses" min="0" max="1" value="0" inputmode="numeric">
+                    <span class="qty-unit">doses</span>
+                  </div>
+                  <div class="qty-field">
+                    <label for="injectable_dmpa_sc_pa_doses">DMPA-SC PA<small>Provider administered</small></label>
+                    <input type="number" class="qty-input" id="injectable_dmpa_sc_pa_doses" min="0" max="4" value="0" inputmode="numeric">
+                    <span class="qty-unit">doses</span>
+                  </div>
+                  <div class="qty-field">
+                    <label for="injectable_dmpa_sc_si_doses">DMPA-SC SI<small>Self-injected</small></label>
+                    <input type="number" class="qty-input" id="injectable_dmpa_sc_si_doses" min="0" max="4" value="0" inputmode="numeric">
+                    <span class="qty-unit">doses</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="method-row" id="implants_group" role="group" aria-labelledby="m_impl">
+                <div class="method-label" id="m_impl">Implants</div>
+                <div class="method-options">
+                  <input type="checkbox" class="sr-input" id="implant_3_years">
+                  <label class="chip" for="implant_3_years"><i class="ph ph-circle off" aria-hidden="true"></i><i class="ph-fill ph-check-circle on" aria-hidden="true"></i>3 years</label>
+                  <input type="checkbox" class="sr-input" id="implant_5_years">
+                  <label class="chip" for="implant_5_years"><i class="ph ph-circle off" aria-hidden="true"></i><i class="ph-fill ph-check-circle on" aria-hidden="true"></i>5 years</label>
+                </div>
+              </div>
+
+              <div class="method-row" id="iuds_group" role="group" aria-labelledby="m_iud">
+                <div class="method-label" id="m_iud">IUDs</div>
+                <div class="method-options">
+                  <input type="checkbox" class="sr-input" id="iud_copper_t">
+                  <label class="chip" for="iud_copper_t"><i class="ph ph-circle off" aria-hidden="true"></i><i class="ph-fill ph-check-circle on" aria-hidden="true"></i>Copper-T</label>
+                  <input type="checkbox" class="sr-input" id="iud_hormonal_3_years">
+                  <label class="chip" for="iud_hormonal_3_years"><i class="ph ph-circle off" aria-hidden="true"></i><i class="ph-fill ph-check-circle on" aria-hidden="true"></i>Hormonal (3 yr)</label>
+                  <input type="checkbox" class="sr-input" id="iud_hormonal_5_years">
+                  <label class="chip" for="iud_hormonal_5_years"><i class="ph ph-circle off" aria-hidden="true"></i><i class="ph-fill ph-check-circle on" aria-hidden="true"></i>Hormonal (5 yr)</label>
+                </div>
+              </div>
+
+              <div class="method-row" id="permanent_group" role="group" aria-labelledby="m_perm">
+                <div class="method-label" id="m_perm">Permanent methods</div>
+                <div class="method-options">
+                  <span class="chip-wrap" id="tubal_ligation_group">
+                    <input type="checkbox" class="sr-input" id="tubal_ligation">
+                    <label class="chip" for="tubal_ligation"><i class="ph ph-circle off" aria-hidden="true"></i><i class="ph-fill ph-check-circle on" aria-hidden="true"></i>Tubal ligation</label>
+                  </span>
+                  <span class="chip-wrap" id="vasectomy_group">
+                    <input type="checkbox" class="sr-input" id="vasectomy">
+                    <label class="chip" for="vasectomy"><i class="ph ph-circle off" aria-hidden="true"></i><i class="ph-fill ph-check-circle on" aria-hidden="true"></i>Vasectomy</label>
+                  </span>
+                </div>
+              </div>
+
+              <div class="method-row" id="fam_group" role="group" aria-labelledby="m_fam">
+                <div class="method-label" id="m_fam">Fertility awareness</div>
+                <div class="method-options">
+                  <input type="checkbox" class="sr-input" id="fam_standard_days">
+                  <label class="chip" for="fam_standard_days"><i class="ph ph-circle off" aria-hidden="true"></i><i class="ph-fill ph-check-circle on" aria-hidden="true"></i>Standard Days</label>
+                  <input type="checkbox" class="sr-input" id="fam_lam">
+                  <label class="chip" for="fam_lam"><i class="ph ph-circle off" aria-hidden="true"></i><i class="ph-fill ph-check-circle on" aria-hidden="true"></i>LAM</label>
+                  <input type="checkbox" class="sr-input" id="fam_two_day">
+                  <label class="chip" for="fam_two_day"><i class="ph ph-circle off" aria-hidden="true"></i><i class="ph-fill ph-check-circle on" aria-hidden="true"></i>Two Day Method</label>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 6 · Post-pregnancy FP (Col 21) -->
+          <section class="form-section" id="post_preg_section" aria-labelledby="sec-6-title">
+            <div class="section-header">
+              <span class="section-num" aria-hidden="true">6</span>
+              <h2 class="section-title" id="sec-6-title">Post-pregnancy family planning</h2>
+              <span class="col-pill">Column 21</span>
+            </div>
+            <div class="section-body">
+              <div class="field-grid cols-260">
+                <div class="field">
+                  <label for="postpartum_fp_timing" class="form-label">Post-partum FP timing</label>
+                  <select class="form-select" id="postpartum_fp_timing">
+                    <option value="">Not applicable</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="post_abortion_fp_timing" class="form-label">Post-abortion FP timing</label>
+                  <select class="form-select" id="post_abortion_fp_timing">
+                    <option value="">Not applicable</option>
+                  </select>
+                </div>
+                <p class="hint-line field-span-all"><i class="ph ph-info" aria-hidden="true"></i>Fill either post-partum or post-abortion, not both.</p>
+              </div>
+            </div>
+          </section>
+
+          <!-- 7 · LARC removal (Col 22) -->
+          <section class="form-section" id="larc_section" aria-labelledby="sec-7-title">
+            <div class="section-header">
+              <span class="section-num" aria-hidden="true">7</span>
+              <h2 class="section-title" id="sec-7-title">LARC removal</h2>
+              <span class="col-pill">Column 22</span>
+            </div>
+            <div class="section-body">
+              <div class="field-grid">
+                <div class="field">
+                  <label for="implant_removal_reason" class="form-label">Implant removal reason</label>
+                  <select class="form-select" id="implant_removal_reason">
+                    <option value="">None</option>
+                  </select>
+                </div>
+                <div class="field" id="implant_timing_group">
+                  <label for="implant_removal_timing" class="form-label">Implant removal timing</label>
+                  <select class="form-select" id="implant_removal_timing">
+                    <option value="">Select</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="iud_removal_reason" class="form-label">IUD removal reason</label>
+                  <select class="form-select" id="iud_removal_reason">
+                    <option value="">None</option>
+                  </select>
+                </div>
+                <div class="field" id="iud_timing_group">
+                  <label for="iud_removal_timing" class="form-label">IUD removal timing</label>
+                  <select class="form-select" id="iud_removal_timing">
+                    <option value="">Select</option>
                   </select>
                 </div>
               </div>
             </div>
+          </section>
 
-            <h6 class="fw-semibold text-primary mb-2" style="font-size:.85rem">STI Screening</h6>
-            <div class="row g-3">
-              <div class="col-md-4">
-                <label for="screened_for_sti" class="form-label">Screened for STIs</label>
-                <select class="form-select" id="screened_for_sti">
-                  <option value="">Not specified</option>
-                  <option value="true">Yes</option>
-                  <option value="false">No</option>
-                </select>
+          <!-- 8 · Side effects (Col 23) -->
+          <section class="form-section" id="sec-8" aria-labelledby="sec-8-title">
+            <div class="section-header">
+              <span class="section-num" aria-hidden="true">8</span>
+              <h2 class="section-title" id="sec-8-title">Side effects</h2>
+              <span class="col-pill">Column 23</span>
+            </div>
+            <div class="section-body">
+              <div id="side_effects_group" class="d-flex flex-wrap gap-2" role="group" aria-labelledby="sec-8-title">
+                <!-- Populated by JS -->
               </div>
             </div>
-          </div>
-        </div>
+          </section>
 
-        <!-- Section 10: Referral & Remarks (Cols 26-27) -->
-        <div class="form-section">
-          <div class="section-header"><i class="bi bi-signpost-2"></i> Referral & Remarks <span class="badge bg-light text-dark">Columns 26–27</span></div>
-          <div class="section-body">
-            <div class="row g-3">
-              <div class="col-md-4">
-                <label for="referral_number" class="form-label">Referral Number</label>
-                <input type="text" class="form-control" id="referral_number">
-              </div>
-              <div class="col-md-8">
-                <label for="referral_reason" class="form-label">Reason for Referral</label>
-                <input type="text" class="form-control" id="referral_reason">
-              </div>
-              <div class="col-12">
-                <label for="remarks" class="form-label">Remarks</label>
-                <textarea class="form-control" id="remarks" rows="2" placeholder="Any other important information about the client"></textarea>
+          <!-- 9 · Other services (Cols 24–25) -->
+          <section class="form-section" id="sec-9" aria-labelledby="sec-9-title">
+            <div class="section-header">
+              <span class="section-num" aria-hidden="true">9</span>
+              <h2 class="section-title" id="sec-9-title">Other services</h2>
+              <span class="col-pill">Columns 24–25</span>
+            </div>
+            <div class="section-body">
+              <div class="service-grid">
+                <div class="service-card" id="cervical_screening_section" role="group" aria-labelledby="svc_cc">
+                  <h3 class="service-title" id="svc_cc">Cervical cancer screening</h3>
+                  <div class="field">
+                    <label for="cervical_screening_method" class="form-label">Method screened</label>
+                    <select class="form-select" id="cervical_screening_method">
+                      <option value="">Not done</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="cervical_cancer_status" class="form-label">Status</label>
+                    <select class="form-select" id="cervical_cancer_status">
+                      <option value="">Select</option>
+                    </select>
+                  </div>
+                  <div class="field" id="cc_treatment_group">
+                    <label for="cervical_cancer_treatment" class="form-label">Treatment given</label>
+                    <select class="form-select" id="cervical_cancer_treatment">
+                      <option value="">Select</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="service-card" id="breast_screening_section" role="group" aria-labelledby="svc_bc">
+                  <h3 class="service-title" id="svc_bc">Breast cancer screening</h3>
+                  <div class="field">
+                    <label for="breast_cancer_screening" class="form-label">Screening result</label>
+                    <select class="form-select" id="breast_cancer_screening">
+                      <option value="">Not done</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="service-card" role="group" aria-labelledby="svc_sti">
+                  <h3 class="service-title" id="svc_sti">STI screening</h3>
+                  <div class="field">
+                    <label for="screened_for_sti" class="form-label">Screened for STIs</label>
+                    <select class="form-select" id="screened_for_sti">
+                      <option value="">Not specified</option>
+                      <option value="true">Yes</option>
+                      <option value="false">No</option>
+                    </select>
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
-        </div>
+          </section>
 
-        <!-- Sticky Submit -->
-        <div class="sticky-actions d-flex justify-content-between align-items-center">
-          <a href="{{.BasePath}}/submissions" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i> Back to List</a>
-          <div>
-            <button type="reset" class="btn btn-outline-warning me-2"><i class="bi bi-x-circle me-1"></i> Clear</button>
-            <button type="submit" class="btn btn-success px-4" id="submitBtn">
-              <i class="bi bi-check-circle me-1"></i> Save Registration
+          <!-- 10 · Referral & remarks (Cols 26–27) -->
+          <section class="form-section" id="sec-10" aria-labelledby="sec-10-title">
+            <div class="section-header">
+              <span class="section-num" aria-hidden="true">10</span>
+              <h2 class="section-title" id="sec-10-title">Referral &amp; remarks</h2>
+              <span class="col-pill">Columns 26–27</span>
+            </div>
+            <div class="section-body">
+              <div class="field-grid" style="grid-template-columns:minmax(0,1fr) minmax(0,2fr)">
+                <div class="field">
+                  <label for="referral_number" class="form-label">Referral number</label>
+                  <input type="text" class="form-control" id="referral_number" autocomplete="off">
+                </div>
+                <div class="field">
+                  <label for="referral_reason" class="form-label">Reason for referral</label>
+                  <input type="text" class="form-control" id="referral_reason" autocomplete="off">
+                </div>
+                <div class="field field-span-all">
+                  <label for="remarks" class="form-label">Remarks</label>
+                  <textarea class="form-control" id="remarks" rows="3" placeholder="Any other important information about the client"></textarea>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Sticky actions -->
+          <div class="sticky-actions">
+            <a href="{{.BasePath}}/submissions" class="btn btn-outline-secondary"><i class="ph ph-arrow-left" aria-hidden="true"></i><span class="btn-back-label">Back to list</span></a>
+            <span class="spacer"></span>
+            <button type="reset" class="btn btn-ghost">Clear</button>
+            <button type="submit" class="btn btn-success" id="submitBtn" style="font-weight:600">
+              <i class="ph ph-check-circle" aria-hidden="true"></i>Save registration
             </button>
           </div>
-        </div>
+        </form>
 
-      </form>
-    </div>
+        <aside class="section-index" aria-label="Form sections">
+          <nav class="panel">
+            <h2 class="section-index-title">Sections</h2>
+            <a href="#sec-1" data-target="sec-1"><span class="n">1</span>Visit information</a>
+            <a href="#district_entry_facility_section" data-target="district_entry_facility_section"><span class="n"><i class="ph ph-hospital" aria-hidden="true"></i></span>Reporting facility</a>
+            <a href="#sec-2" data-target="sec-2"><span class="n">2</span>Client information</a>
+            <a href="#sec-3" data-target="sec-3"><span class="n">3</span>Visit type &amp; history</a>
+            <a href="#sec-4" data-target="sec-4"><span class="n">4</span>Counseling</a>
+            <a href="#sec-5" data-target="sec-5"><span class="n">5</span>FP methods</a>
+            <a href="#post_preg_section" data-target="post_preg_section"><span class="n">6</span>Post-pregnancy FP</a>
+            <a href="#larc_section" data-target="larc_section"><span class="n">7</span>LARC removal</a>
+            <a href="#sec-8" data-target="sec-8"><span class="n">8</span>Side effects</a>
+            <a href="#sec-9" data-target="sec-9"><span class="n">9</span>Other services</a>
+            <a href="#sec-10" data-target="sec-10"><span class="n">10</span>Referral &amp; remarks</a>
+          </nav>
+          <div class="method-counter" aria-live="polite">
+            <div class="method-counter-label">Methods selected</div>
+            <div class="method-counter-value" id="methodCountValue">0</div>
+          </div>
+        </aside>
+      </div>
+    </main>
   </div>
 
   <script>window.APP_BASE = '{{.BasePath}}';</script>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="{{.BasePath}}/static/js/app.js"></script>
-  <script src="{{.BasePath}}/static/js/registration.js"></script>
+  <script src="{{.BasePath}}/static/js/app.js?v=20261129.3"></script>
+  <script src="{{.BasePath}}/static/js/registration.js?v=20261129.2"></script>
 </body>
 </html>

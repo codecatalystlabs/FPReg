@@ -17,7 +17,7 @@ export function SubmissionListItem({ item, onPress, showFacility }: Props) {
     <TouchableOpacity style={styles.card} onPress={onPress} activeOpacity={0.7}>
       <View style={styles.row}>
         <View style={styles.left}>
-          <Text style={styles.name}>{item.surname} {item.given_name}</Text>
+          <Text style={styles.name}>{`${item.surname || ''} ${item.given_name || ''}`.trim() || 'Name not recorded'}</Text>
           <Text style={styles.clientNum}>{item.client_number || 'Visitor'}</Text>
           {showFacility && item.facility && (
             <Text style={styles.facility}>{item.facility.name}</Text>
@@ -37,7 +37,7 @@ export function SubmissionListItem({ item, onPress, showFacility }: Props) {
         </View>
         <View style={styles.metaItem}>
           <Ionicons name="person-outline" size={13} color={colors.textMuted} />
-          <Text style={styles.metaText}>{item.sex} / {item.age}y</Text>
+          <Text style={styles.metaText}>{item.sex} / {item.age_group || `${item.age}y`}</Text>
         </View>
         {item.hts_code && (
           <View style={styles.metaItem}>

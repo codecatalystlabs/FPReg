@@ -35,6 +35,7 @@ func Migrate(db *gorm.DB) {
 	createIndexes(db)
 
 	renameFPAgeBand15to19(db)
+	backfillRegistrationAgeGroups(db)
 
 	dhisRepo := repository.NewDHIS2Repository(db)
 	if n, err := dhisRepo.SyncOrgUnitMappingsFromFacilities(); err != nil {
@@ -89,6 +90,22 @@ func renameFPAgeBand15to19(db *gorm.DB) {
 		log.Printf("Warning: report_cell_sync_status age band rename: %v", r2.Error)
 	} else if r2.RowsAffected > 0 {
 		log.Printf("report_cell_sync_status: normalised local_indicator_key 16_19 -> 15_19 on %d row(s)", r2.RowsAffected)
+	}
+}
+
+// backfillRegistrationAgeGroups fills age_group on registrations captured with an
+// exact age, before the entry form switched to age groups. Soft-deleted rows are
+// included so every row carries a group.
+func backfillRegistrationAgeGroups(db *gorm.DB) {
+	r := db.Exec(`
+		UPDATE fp_registrations SET age_group = CASE
+			WHEN age < 15 THEN '<15' WHEN age <= 19 THEN '15-19' WHEN age <= 24 THEN '20-24'
+			WHEN age <= 49 THEN '25-49' ELSE '50+' END
+		WHERE COALESCE(age_group, '') = ''`)
+	if r.Error != nil {
+		log.Printf("Warning: fp_registrations age_group backfill: %v", r.Error)
+	} else if r.RowsAffected > 0 {
+		log.Printf("fp_registrations: set age_group from age on %d row(s)", r.RowsAffected)
 	}
 }
 

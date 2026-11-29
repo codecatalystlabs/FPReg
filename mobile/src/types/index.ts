@@ -68,6 +68,9 @@ export interface FPRegistration {
   subcounty?: string;
   district?: string;
   sex: 'M' | 'F';
+  /** HMIS age group ("<15", "15-19", "20-24", "25-49", "50+"). Always set by the server. */
+  age_group?: string;
+  /** Exact age in years; 0 when the entry was recorded with an age group only (web form). */
   age: number;
   is_new_user: boolean;
   is_revisit: boolean;

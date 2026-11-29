@@ -5,6 +5,7 @@ import (
 
 	"fpreg/internal/middleware"
 	"fpreg/internal/models"
+	"fpreg/internal/repository"
 	"fpreg/internal/service"
 	"fpreg/internal/utils"
 
@@ -55,29 +56,26 @@ func (h *FacilityHandler) Create(c *gin.Context) {
 // @Param        page query int false "Page"
 // @Param        per_page query int false "Per page"
 // @Param        search query string false "Search by name, code, district, or subcounty"
+// @Param        level query string false "Comma-separated levels (any of); NONE = no level recorded"
+// @Param        district query string false "Comma-separated districts (any of)"
+// @Param        sort query string false "name (default), district, level, newest"
 // @Success      200  {object} utils.APIResponse
 // @Router       /api/v1/facilities [get]
 func (h *FacilityHandler) List(c *gin.Context) {
 	// Allow large per_page for admin/dropdown use (default remains 25).
 	page, perPage := utils.GetPaginationOrMax(c, 25, 10000)
-	search := c.Query("search")
-
-	var items []models.Facility
-	var total int64
-	var err error
-
-	roleVal, _ := c.Get("user_role")
-	role, _ := roleVal.(models.Role)
-	if role == models.RoleDistrictBiostatistician {
-		d := middleware.GetUserDistrict(c)
-		if d == "" {
-			utils.RespondError(c, http.StatusForbidden, "No district assigned to your account")
-			return
-		}
-		items, total, err = h.facilitySvc.ListByDistrict(page, perPage, d, search)
-	} else {
-		items, total, err = h.facilitySvc.List(page, perPage, search)
+	f := repository.FacilityFilter{
+		Search:    c.Query("search"),
+		Levels:    csvParam(c.Query("level")),
+		Districts: csvParam(c.Query("district")),
+		Sort:      c.Query("sort"),
 	}
+
+	scope, ok := h.districtScope(c)
+	if !ok {
+		return
+	}
+	items, total, err := h.facilitySvc.ListFiltered(page, perPage, scope, f)
 	if err != nil {
 		utils.RespondError(c, http.StatusInternalServerError, "Failed to list facilities")
 		return
@@ -86,6 +84,43 @@ func (h *FacilityHandler) List(c *gin.Context) {
 		Page: page, PerPage: perPage, Total: total,
 		TotalPages: utils.CalcTotalPages(total, perPage),
 	})
+}
+
+// districtScope returns the district a district biostatistician is limited to ("" for
+// other roles). It writes the error response and returns ok=false on failure.
+func (h *FacilityHandler) districtScope(c *gin.Context) (string, bool) {
+	roleVal, _ := c.Get("user_role")
+	role, _ := roleVal.(models.Role)
+	if role != models.RoleDistrictBiostatistician {
+		return "", true
+	}
+	d := middleware.GetUserDistrict(c)
+	if d == "" {
+		utils.RespondError(c, http.StatusForbidden, "No district assigned to your account")
+		return "", false
+	}
+	return d, true
+}
+
+// FacilityFacets godoc
+// @Summary      Facility levels and districts with counts
+// @Description  Distinct levels and districts among the facilities the caller can see, for filter menus.
+// @Tags         facilities
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object} utils.APIResponse
+// @Router       /api/v1/facilities/facets [get]
+func (h *FacilityHandler) Facets(c *gin.Context) {
+	scope, ok := h.districtScope(c)
+	if !ok {
+		return
+	}
+	facets, err := h.facilitySvc.Facets(scope)
+	if err != nil {
+		utils.RespondError(c, http.StatusInternalServerError, "Failed to load facility filters")
+		return
+	}
+	utils.RespondOK(c, facets)
 }
 
 // ListDistricts godoc

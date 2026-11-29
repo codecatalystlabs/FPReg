@@ -55,7 +55,7 @@ func (s *FPReportService) AggregateForPeriod(period string, facilityIDs []uuid.U
 	agg := map[key]int{}
 
 	for _, r := range regs {
-		ageGroup := classifyAge(r.Age)
+		ageGroup := reportAgeBand(&r)
 		visitType := "REVISIT"
 		if r.IsNewUser && !r.IsRevisit {
 			visitType = "NEW"
@@ -98,6 +98,24 @@ func periodBounds(period string) (time.Time, time.Time, error) {
 	start := time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, time.UTC)
 	end := start.AddDate(0, 1, 0)
 	return start, end, nil
+}
+
+// reportAgeBand returns the report's age band key for a registration: from the
+// recorded age group, or from the exact age for rows that have no group yet.
+func reportAgeBand(r *models.FPRegistration) string {
+	switch models.NormalizeAgeGroup(r.AgeGroup) {
+	case "<15":
+		return "BELOW_15"
+	case "15-19":
+		return "15_19"
+	case "20-24":
+		return "20_24"
+	case "25-49":
+		return "25_49"
+	case "50+":
+		return "50_PLUS"
+	}
+	return classifyAge(r.Age)
 }
 
 // classifyAge maps client age to HMIS/DHIS2 age bands (see category combos: <15Yrs, 15-19Yrs, …).

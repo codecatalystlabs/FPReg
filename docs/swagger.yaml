@@ -59,6 +59,11 @@ definitions:
     properties:
       age:
         type: integer
+      age_group:
+        description: |-
+          AgeGroup is one of models.AgeGroups. Clients that still capture the age in
+          years may send Age instead; the group is then derived from it.
+        type: string
       breast_cancer_screening:
         type: string
       cervical_cancer_status:
@@ -174,6 +179,8 @@ definitions:
     type: object
   service.CreateUserInput:
     properties:
+      district:
+        type: string
       email:
         type: string
       facility_id:
@@ -232,6 +239,9 @@ info:
 paths:
   /api/v1/audit-logs:
     get:
+      description: |-
+        Each entry carries the acting user and facility. A superadmin sees everything, a district
+        biostatistician their district, a facility admin their own facility.
       parameters:
       - description: Page
         in: query
@@ -241,17 +251,26 @@ paths:
         in: query
         name: per_page
         type: integer
-      - description: Filter by user ID
+      - description: Search detail, record ID, IP address, user name or email
         in: query
-        name: user_id
+        name: search
         type: string
-      - description: Filter by action
+      - description: Comma-separated actions (any of), e.g. LOGIN,UPDATE
         in: query
         name: action
         type: string
-      - description: Filter by entity
+      - description: 'Comma-separated record types (any of): fp_registration, user,
+          facility, auth'
         in: query
         name: entity
+        type: string
+      - description: Filter by acting user
+        in: query
+        name: user_id
+        type: string
+      - description: Filter by facility
+        in: query
+        name: facility_id
         type: string
       - description: From date (YYYY-MM-DD)
         in: query
@@ -260,6 +279,10 @@ paths:
       - description: To date (YYYY-MM-DD)
         in: query
         name: date_to
+        type: string
+      - description: newest (default) or oldest
+        in: query
+        name: sort
         type: string
       produces:
       - application/json
@@ -271,6 +294,46 @@ paths:
       security:
       - BearerAuth: []
       summary: List audit logs (admin only)
+      tags:
+      - audit
+  /api/v1/audit-logs/{id}:
+    get:
+      description: |-
+        Updates list each changed field with its old and new value; created and deleted
+        records list the values that were stored.
+      parameters:
+      - description: Audit log ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/utils.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Get one audit log entry with its recorded values
+      tags:
+      - audit
+  /api/v1/audit-logs/summary:
+    get:
+      description: |-
+        Accepts the same filters as the list endpoint. The action filter is ignored so
+        the counts always cover every action.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/utils.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Count audit logs by action
       tags:
       - audit
   /api/v1/auth/change-password:
@@ -401,6 +464,18 @@ paths:
         in: query
         name: search
         type: string
+      - description: Comma-separated levels (any of); NONE = no level recorded
+        in: query
+        name: level
+        type: string
+      - description: Comma-separated districts (any of)
+        in: query
+        name: district
+        type: string
+      - description: name (default), district, level, newest
+        in: query
+        name: sort
+        type: string
       produces:
       - application/json
       responses:
@@ -501,6 +576,38 @@ paths:
       summary: Update facility
       tags:
       - facilities
+  /api/v1/facilities/districts:
+    get:
+      description: District values from the facilities table (for assigning district
+        biostatisticians).
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/utils.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: List distinct facility districts
+      tags:
+      - facilities
+  /api/v1/facilities/facets:
+    get:
+      description: Distinct levels and districts among the facilities the caller can
+        see, for filter menus.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/utils.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Facility levels and districts with counts
+      tags:
+      - facilities
   /api/v1/option-sets:
     get:
       produces:
@@ -556,7 +663,7 @@ paths:
         in: query
         name: page
         type: integer
-      - description: Per page
+      - description: Per page (max 100)
         in: query
         name: per_page
         type: integer
@@ -564,7 +671,7 @@ paths:
         in: query
         name: visit_date
         type: string
-      - description: Search by name, NIN, or client number
+      - description: Search by name, NIN, client number or phone
         in: query
         name: search
         type: string
@@ -572,13 +679,68 @@ paths:
         in: query
         name: sex
         type: string
-      - description: From date
+      - description: From date (YYYY-MM-DD)
         in: query
         name: date_from
         type: string
-      - description: To date
+      - description: To date (YYYY-MM-DD)
         in: query
         name: date_to
+        type: string
+      - description: new or revisit
+        in: query
+        name: visit_type
+        type: string
+      - description: only or exclude
+        in: query
+        name: visitor
+        type: string
+      - description: 'Comma-separated age groups (any of): <15, 15-19, 20-24, 25-49,
+          50+'
+        in: query
+        name: age_group
+        type: string
+      - description: yes = a client name was recorded, no = recorded without a name
+        in: query
+        name: named
+        type: string
+      - description: Comma-separated fp_method codes (any of), e.g. COC,DMPA_SC,IMP3
+        in: query
+        name: method
+        type: string
+      - description: Comma-separated HTS codes (any of); NONE = not recorded
+        in: query
+        name: hts
+        type: string
+      - description: yes or no
+        in: query
+        name: counseled
+        type: string
+      - description: yes or no
+        in: query
+        name: switching
+        type: string
+      - description: yes or no
+        in: query
+        name: side_effects
+        type: string
+      - description: yes or no
+        in: query
+        name: referred
+        type: string
+      - description: me = entries you recorded
+        in: query
+        name: created_by
+        type: string
+      - description: visit_desc (default), visit_asc, name_asc, age_asc, age_desc
+          (by age group), recent
+        in: query
+        name: sort
+        type: string
+      - description: 'Filter by facility (district_biostatistician: must be in your
+          district)'
+        in: query
+        name: facility_id
         type: string
       produces:
       - application/json
@@ -596,6 +758,10 @@ paths:
       consumes:
       - application/json
       parameters:
+      - description: Facility ID (required for district_biostatistician)
+        in: query
+        name: facility_id
+        type: string
       - description: Registration data
         in: body
         name: body
@@ -684,6 +850,46 @@ paths:
       summary: Update an FP register entry
       tags:
       - registrations
+  /api/v1/registrations/stats:
+    get:
+      description: |-
+        Accepts the same filters as the list endpoint (visit_type is ignored) and returns
+        counts by visit date, age group and sex, method family, HTS code, counselling and facility.
+      parameters:
+      - description: 'Comma-separated breakdowns: summary, by_date, by_age_sex, by_method,
+          by_hts, counseling, by_facility (default: all)'
+        in: query
+        name: parts
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/utils.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Dashboard breakdowns of FP register entries
+      tags:
+      - registrations
+  /api/v1/registrations/summary:
+    get:
+      description: |-
+        Accepts the same filters as the list endpoint. visit_type is ignored so the
+        new / revisit split always covers both types.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/utils.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Count FP register entries by client type
+      tags:
+      - registrations
   /api/v1/reports/family-planning/monthly:
     get:
       parameters:
@@ -769,6 +975,22 @@ paths:
       - description: Filter by facility
         in: query
         name: facility_id
+        type: string
+      - description: Search by name or email
+        in: query
+        name: search
+        type: string
+      - description: Comma-separated roles (any of)
+        in: query
+        name: role
+        type: string
+      - description: active or inactive
+        in: query
+        name: status
+        type: string
+      - description: newest (default), name, role
+        in: query
+        name: sort
         type: string
       produces:
       - application/json

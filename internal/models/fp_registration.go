@@ -1,6 +1,44 @@
 package models
 
-import "github.com/google/uuid"
+import (
+	"strings"
+
+	"github.com/google/uuid"
+)
+
+// AgeGroups are the HMIS / DHIS2 age bands used by the register, the monthly
+// report and the dashboard, youngest first.
+var AgeGroups = []string{"<15", "15-19", "20-24", "25-49", "50+"}
+
+// AgeGroupForAge returns the band an age in years falls in.
+func AgeGroupForAge(age int) string {
+	switch {
+	case age < 15:
+		return "<15"
+	case age <= 19:
+		return "15-19"
+	case age <= 24:
+		return "20-24"
+	case age <= 49:
+		return "25-49"
+	default:
+		return "50+"
+	}
+}
+
+// NormalizeAgeGroup returns the canonical code for g, or "" if g is not an age group.
+func NormalizeAgeGroup(g string) string {
+	g = strings.ReplaceAll(strings.TrimSpace(g), "–", "-")
+	for _, known := range AgeGroups {
+		if g == known {
+			return known
+		}
+	}
+	return ""
+}
+
+// AgeGroupOrderSQL sorts rows youngest band first; unknown bands sort last.
+const AgeGroupOrderSQL = `CASE age_group WHEN '<15' THEN 0 WHEN '15-19' THEN 1 WHEN '20-24' THEN 2 WHEN '25-49' THEN 3 WHEN '50+' THEN 4 ELSE 5 END`
 
 type FPRegistration struct {
 	BaseModel
@@ -22,7 +60,8 @@ type FPRegistration struct {
 	// Column 3 – NIN
 	NIN string `gorm:"size:30" json:"nin,omitempty"`
 
-	// Column 4 – Client name & contact
+	// Column 4 – Client name & contact. The name is optional: an entry may be recorded
+	// without one, in which case both parts are empty strings.
 	Surname     string `gorm:"size:100;not null" json:"surname"`
 	GivenName   string `gorm:"size:100;not null" json:"given_name"`
 	PhoneNumber string `gorm:"size:20" json:"phone_number,omitempty"`
@@ -36,8 +75,11 @@ type FPRegistration struct {
 	// Column 6 – Sex
 	Sex string `gorm:"size:1;not null" json:"sex"`
 
-	// Column 7 – Age
-	Age int `gorm:"not null" json:"age"`
+	// Column 7 – Age. The entry form records the HMIS age group (see AgeGroups).
+	// Age holds the exact age only for entries captured in years (older entries and
+	// the mobile app); it is 0 when only the group is known.
+	AgeGroup string `gorm:"size:10;index" json:"age_group"`
+	Age      int    `gorm:"not null;default:0" json:"age"`
 
 	// Column 8 – New user (first time FP user)
 	IsNewUser bool `gorm:"default:false" json:"is_new_user"`

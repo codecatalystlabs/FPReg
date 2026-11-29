@@ -41,9 +41,23 @@ func (r *UserRepository) Delete(id uuid.UUID) error {
 	return r.db.Delete(&models.User{}, "id = ?", id).Error
 }
 
+// UserFilter narrows a user listing. Empty fields do not filter.
+type UserFilter struct {
+	Search string   // name or email
+	Roles  []string // any of
+	Active *bool
+	Sort   string // newest (default), name, role
+}
+
+var userSorts = map[string]string{
+	"newest": "created_at DESC",
+	"name":   "LOWER(full_name) ASC",
+	"role":   "role ASC, LOWER(full_name) ASC",
+}
+
 // List returns users. If facilityID is set, filter by that facility only.
 // If districtScope is non-empty, return users whose facility is in that district, or district_biostatisticians assigned to that district.
-func (r *UserRepository) List(page, perPage int, facilityID *uuid.UUID, districtScope string) ([]models.User, int64, error) {
+func (r *UserRepository) List(page, perPage int, facilityID *uuid.UUID, districtScope string, f UserFilter) ([]models.User, int64, error) {
 	var users []models.User
 	var total int64
 	q := r.db.Model(&models.User{})
@@ -57,10 +71,26 @@ func (r *UserRepository) List(page, perPage int, facilityID *uuid.UUID, district
 				Or("(role = ? AND LOWER(TRIM(district)) = LOWER(?))", models.RoleDistrictBiostatistician, d),
 		)
 	}
-	q.Count(&total)
+	if s := strings.TrimSpace(f.Search); s != "" {
+		like := "%" + s + "%"
+		q = q.Where("(full_name ILIKE ? OR email ILIKE ?)", like, like)
+	}
+	if len(f.Roles) > 0 {
+		q = q.Where("role IN ?", f.Roles)
+	}
+	if f.Active != nil {
+		q = q.Where("is_active = ?", *f.Active)
+	}
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	order, ok := userSorts[f.Sort]
+	if !ok {
+		order = userSorts["newest"]
+	}
 	err := q.Preload("Facility").
 		Offset((page - 1) * perPage).Limit(perPage).
-		Order("created_at DESC").
+		Order(order).
 		Find(&users).Error
 	return users, total, err
 }

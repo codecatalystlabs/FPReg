@@ -1,0 +1,106 @@
+{{/*
+  Shared fragments for every authenticated page.
+  Usage:
+    <head> … {{template "head_assets" .}} </head>
+    <body class="app-shell"> <header class="top-bar"> {{template "topbar_brand" .}} … </header>
+      {{template "sidebar" .}} <div class="main-content"> … </div> </body>
+  Active link, role-based visibility, badges, saved views, the user menu and
+  the command palette are wired up by App.initSidebar() → Shell.init() in app.js.
+*/}}
+
+{{define "head_assets"}}
+  {{/* Restore the icon-rail preference before first paint so the layout never jumps. */}}
+  <script>try{if(localStorage.getItem('fp.sidebar')==='rail')document.documentElement.classList.add('sb-rail')}catch(e){}</script>
+  {{/* Public Sans Variable and Phosphor are self-hosted. theme.css carries the "Bright" theme on top of the spec tokens. */}}
+  <link rel="preload" href="{{.BasePath}}/static/fonts/public-sans/public-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{{.BasePath}}/static/icons/phosphor/Phosphor.woff2" as="font" type="font/woff2" crossorigin>
+  <meta name="theme-color" content="#f0f2f5">
+  <link rel="icon" type="image/png" sizes="32x32" href="{{.BasePath}}/static/img/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="96x96" href="{{.BasePath}}/static/img/moh-logo-96.png">
+  <link rel="apple-touch-icon" href="{{.BasePath}}/static/img/apple-touch-icon.png">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="{{.BasePath}}/static/icons/phosphor/regular.css?v=2.1.1" rel="stylesheet">
+  <link href="{{.BasePath}}/static/icons/phosphor/fill.css?v=2.1.1" rel="stylesheet">
+  <link href="{{.BasePath}}/static/icons/phosphor/duotone.css?v=2.1.1" rel="stylesheet">
+  <link href="{{.BasePath}}/static/css/tokens.css?v=20261123.3" rel="stylesheet">
+  <link href="{{.BasePath}}/static/css/components.css?v=20261123.3" rel="stylesheet">
+  <link href="{{.BasePath}}/static/css/style.css?v=20261129.20" rel="stylesheet">
+  <link href="{{.BasePath}}/static/css/filters.css?v=20261129.1" rel="stylesheet">
+  <link href="{{.BasePath}}/static/css/theme.css?v=20261129.13" rel="stylesheet">
+{{end}}
+
+{{define "sidebar"}}
+  <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+    <div class="sb-brand">
+      <a class="sb-brand__link" href="{{.BasePath}}/dashboard" data-sb-tip="FP Register home">
+        <img class="sb-mark" src="{{.BasePath}}/static/img/moh-logo-96.png" width="40" height="40" alt="" decoding="async">
+        <span class="sb-name">FP Register</span>
+      </a>
+      <span class="sb-version">v1.0</span>
+    </div>
+
+    <nav class="sb-nav" aria-label="Sections">
+      <div class="sb-group" role="group" aria-labelledby="sbgMain">
+        <p class="sb-group__label" id="sbgMain">Main</p>
+        <a href="{{.BasePath}}/dashboard" class="fp-navitem sb-link" data-sb-tip="Dashboard"><i class="ph ph-gauge fp-icon" aria-hidden="true"></i><span class="fp-navitem__label">Dashboard</span></a>
+        <a href="{{.BasePath}}/register" class="fp-navitem sb-link" data-sb-tip="New entry" data-sb-tip-meta="G N"><i class="ph ph-plus-circle fp-icon" aria-hidden="true"></i><span class="fp-navitem__label">New entry</span></a>
+        <a href="{{.BasePath}}/submissions" class="fp-navitem sb-link" id="sbSubmissions" data-sb-tip="Submissions" data-sb-tip-meta="G S"><i class="ph ph-table fp-icon" aria-hidden="true"></i><span class="fp-navitem__label">Submissions</span><span class="sb-badge" id="sbTodayBadge" hidden></span></a>
+        <a href="{{.BasePath}}/guide" class="fp-navitem sb-link" data-sb-tip="Guide"><i class="ph ph-book-open fp-icon" aria-hidden="true"></i><span class="fp-navitem__label">Guide</span></a>
+      </div>
+      <div class="sb-group" role="group" aria-labelledby="sbgReports">
+        <p class="sb-group__label" id="sbgReports">Reports</p>
+        <a href="{{.BasePath}}/reports/fp-monthly" class="fp-navitem sb-link" data-sb-tip="FP monthly report" data-sb-tip-meta="G R"><i class="ph ph-chart-line fp-icon" aria-hidden="true"></i><span class="fp-navitem__label">FP monthly report</span></a>
+      </div>
+      <div class="sb-group admin-only" role="group" aria-labelledby="sbgAdmin">
+        <p class="sb-group__label" id="sbgAdmin">Administration</p>
+        <a href="{{.BasePath}}/admin/users" class="fp-navitem sb-link admin-only" data-sb-tip="Users"><i class="ph ph-users fp-icon" aria-hidden="true"></i><span class="fp-navitem__label">Users</span></a>
+        <a href="{{.BasePath}}/admin/facilities" class="fp-navitem sb-link superadmin-only" data-sb-tip="Facilities"><i class="ph ph-hospital fp-icon" aria-hidden="true"></i><span class="fp-navitem__label">Facilities</span></a>
+        <a href="{{.BasePath}}/admin/audit-logs" class="fp-navitem sb-link admin-only facility-admin-audit" data-sb-tip="Audit logs"><i class="ph ph-shield-check fp-icon" aria-hidden="true"></i><span class="fp-navitem__label">Audit logs</span></a>
+      </div>
+    </nav>
+
+    <div class="sb-foot">
+      <button type="button" class="sb-user" id="sbUser" aria-haspopup="menu" aria-expanded="false" aria-controls="sbUserMenuList" data-sb-tip="">
+        <span class="sb-avatar user-avatar" aria-hidden="true"></span>
+        <span class="sb-user__meta"><span class="sb-user__name user-name"></span><span class="sb-user__role user-role"></span></span>
+        <i class="ph ph-caret-up-down fp-icon" aria-hidden="true"></i>
+      </button>
+      <button type="button" class="fp-iconbtn fp-iconbtn--sm fp-iconbtn--ghost sb-collapse" id="sbCollapse" aria-controls="sidebar" aria-expanded="true" aria-keyshortcuts="[" aria-label="Collapse sidebar" data-sb-tip="Collapse sidebar" data-sb-tip-meta="[" data-sb-tip-always>
+        <i class="ph ph-sidebar-simple fp-icon" aria-hidden="true"></i>
+      </button>
+    </div>
+  </aside>
+
+  <div class="fp-menu" id="sbUserMenu" hidden>
+    <div class="fp-menu__head">
+      <span class="sb-avatar user-avatar" aria-hidden="true"></span>
+      <div style="min-width:0">
+        <div class="fp-menu__title user-name"></div>
+        <div class="fp-menu__sub user-email"></div>
+      </div>
+    </div>
+    <div role="menu" id="sbUserMenuList" aria-labelledby="sbUser">
+    <button type="button" class="fp-menu__item" role="menuitem" data-action="palette"><i class="ph ph-magnifying-glass fp-icon" aria-hidden="true"></i>Search and commands<kbd class="kbd" data-kbd-mod>Ctrl K</kbd></button>
+    <button type="button" class="fp-menu__item" role="menuitem" data-action="shortcuts"><i class="ph ph-keyboard fp-icon" aria-hidden="true"></i>Keyboard shortcuts<kbd class="kbd">?</kbd></button>
+    <a class="fp-menu__item" role="menuitem" href="{{.BasePath}}/swagger/index.html" target="_blank" rel="noopener"><i class="ph ph-code fp-icon" aria-hidden="true"></i>API docs<i class="ph ph-arrow-square-out fp-icon fp-menu__meta" aria-hidden="true"></i></a>
+    <div class="fp-menu__sep" role="separator"></div>
+    <button type="button" class="fp-menu__item fp-menu__item--danger" role="menuitem" data-action="logout"><i class="ph ph-sign-out fp-icon" aria-hidden="true"></i>Sign out</button>
+    </div>
+  </div>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+{{end}}
+
+{{define "menu_toggle"}}
+  <button type="button" class="menu-toggle" id="menuToggle" aria-controls="sidebar" aria-expanded="false" aria-label="Open navigation"><i class="ph ph-list" aria-hidden="true"></i></button>
+{{end}}
+
+{{define "topbar_brand"}}
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="top-bar-brand">
+    {{template "menu_toggle" .}}
+    <a class="brand" href="{{.BasePath}}/dashboard" aria-label="FP Register home">
+      <img class="brand-mark" src="{{.BasePath}}/static/img/moh-logo-96.png" width="40" height="40" alt="" decoding="async">
+      <span class="brand-name">FP Register</span>
+    </a>
+  </div>
+{{end}}

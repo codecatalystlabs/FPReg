@@ -67,8 +67,8 @@ func (s *FacilityService) Create(input CreateFacilityInput, actorID uuid.UUID, i
 		return nil, []utils.ErrorDetail{{Message: "Failed to create facility"}}
 	}
 
-	s.auditSvc.Log(&actorID, nil, models.AuditCreate,
-		"facility", f.ID.String(), ip, ua, "Created facility: "+f.Name)
+	s.auditSvc.LogChange(&actorID, &f.ID, models.AuditCreate,
+		"facility", f.ID.String(), ip, ua, "Created facility: "+f.Name, nil, f)
 
 	return &f, nil
 }
@@ -91,6 +91,16 @@ func (s *FacilityService) ListByDistrict(page, perPage int, district, search str
 	return s.repo.ListByDistrict(page, perPage, district, search)
 }
 
+// ListFiltered lists facilities matching f, limited to scopeDistrict when it is set.
+func (s *FacilityService) ListFiltered(page, perPage int, scopeDistrict string, f repository.FacilityFilter) ([]models.Facility, int64, error) {
+	return s.repo.ListFiltered(page, perPage, scopeDistrict, f)
+}
+
+// Facets returns the distinct levels and districts in scope, with counts.
+func (s *FacilityService) Facets(scopeDistrict string) (repository.FacilityFacets, error) {
+	return s.repo.Facets(scopeDistrict)
+}
+
 // ListDistinctDistricts returns district names present on at least one facility.
 func (s *FacilityService) ListDistinctDistricts() ([]string, error) {
 	return s.repo.ListDistinctDistricts()
@@ -101,6 +111,7 @@ func (s *FacilityService) Update(id uuid.UUID, input CreateFacilityInput, actorI
 	if err != nil {
 		return nil, err
 	}
+	before := *f
 	if input.Name != "" {
 		f.Name = strings.TrimSpace(input.Name)
 	}
@@ -124,8 +135,8 @@ func (s *FacilityService) Update(id uuid.UUID, input CreateFacilityInput, actorI
 		return nil, err
 	}
 
-	s.auditSvc.Log(&actorID, nil, models.AuditUpdate,
-		"facility", f.ID.String(), ip, ua, "Updated facility: "+f.Name)
+	s.auditSvc.LogChange(&actorID, &f.ID, models.AuditUpdate,
+		"facility", f.ID.String(), ip, ua, "Updated facility: "+f.Name, before, f)
 	return f, nil
 }
 
@@ -134,7 +145,7 @@ func (s *FacilityService) Delete(id uuid.UUID, actorID uuid.UUID, ip, ua string)
 	if err != nil {
 		return err
 	}
-	s.auditSvc.Log(&actorID, nil, models.AuditDelete,
-		"facility", id.String(), ip, ua, "Deleted facility: "+f.Name)
+	s.auditSvc.LogChange(&actorID, &f.ID, models.AuditDelete,
+		"facility", id.String(), ip, ua, "Deleted facility: "+f.Name, f, nil)
 	return s.repo.Delete(id)
 }

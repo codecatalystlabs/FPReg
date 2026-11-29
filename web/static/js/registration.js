@@ -15,6 +15,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupSkipLogic();
   setupFormSubmission();
   setDefaults();
+  setupFormChrome();
 });
 
 async function setupDistrictFacilityPicker() {
@@ -52,6 +53,16 @@ function setDefaults() {
 }
 
 function populateSelects(opts) {
+  // Age groups are the HMIS bands the monthly report uses (App.AGE_GROUPS).
+  const ageGroup = document.getElementById('age_group');
+  if (ageGroup) {
+    App.AGE_GROUPS.forEach(g => {
+      const opt = document.createElement('option');
+      opt.value = g.value;
+      opt.textContent = g.long;
+      ageGroup.appendChild(opt);
+    });
+  }
   populateSelect('hts_code', opts.hts_code);
   populateSelect('previous_method', opts.fp_method);
   populateSelect('switching_reason', opts.switching_reason);
@@ -85,14 +96,17 @@ function populateCheckboxGroup(containerId, items) {
   const container = document.getElementById(containerId);
   if (!container || !items) return;
   container.innerHTML = '';
+  const esc = (v) => App.escapeHtml(v);
   items.forEach(item => {
     const div = document.createElement('div');
-    div.className = 'form-check form-check-inline';
+    // .form-check is kept: skip logic toggles each chip via cb.closest('.form-check')
+    div.className = 'form-check chip-check';
+    const code = esc(item.code);
+    const desc = esc(item.description || item.label || item.code);
     div.innerHTML = `
-      <input class="form-check-input side-effect-check" type="checkbox"
-             id="se_${item.code}" value="${item.code}">
-      <label class="form-check-label" for="se_${item.code}"
-             title="${item.description || item.label}">${item.code}</label>`;
+      <input class="side-effect-check sr-input" type="checkbox"
+             id="se_${code}" value="${code}">
+      <label class="code-chip" for="se_${code}" title="${desc}">${code}<span class="visually-hidden">: ${desc}</span></label>`;
     container.appendChild(div);
   });
 }
@@ -321,20 +335,20 @@ function setupSkipLogic() {
       updateMethodGroups();
     }
 
-    // Age constraints: min 10 always; max 49 for females
-    const ageEl = document.getElementById('age');
+    // Age group: female clients stop at 25–49, so the 50+ group is not offered for them.
+    const ageEl = document.getElementById('age_group');
     if (ageEl) {
-      ageEl.min = '10';
-      ageEl.max = val === 'F' ? '49' : '120';
-      const v = parseInt(ageEl.value, 10);
-      if (!isNaN(v)) {
-        if (val === 'F' && v > 49) ageEl.value = '49';
-        if (val === 'M' && v > 120) ageEl.value = '120';
+      const oldest = ageEl.querySelector('option[value="50+"]');
+      if (oldest) {
+        oldest.disabled = val === 'F';
+        oldest.hidden = val === 'F';
       }
+      if (val === 'F' && ageEl.value === '50+') ageEl.value = '';
+      const help = document.getElementById('age_group_help');
+      if (help) help.hidden = val !== 'F';
     }
   }
   if (sex) sex.addEventListener('change', toggleSexFields);
-  toggleSexFields();
 
   // Contraceptive method skip logic: one method group at a time,
   // and within injectables/implants/IUDs only one option.
@@ -416,7 +430,8 @@ function setupSkipLogic() {
       setDisabled(['injectable_dmpa_sc_pa_doses'], injectablesVal && injPa === 0);
       setDisabled(['injectable_dmpa_sc_si_doses'], injectablesVal && injSi === 0);
     } else {
-      setDisabled(injectableIds, false);
+      // No injectable chosen: follow the one-method-group rule like the other groups.
+      setDisabled(injectableIds, anyMethod);
     }
 
     // Side effects visibility and filtering: only show when applicable and
@@ -501,7 +516,8 @@ function setupSkipLogic() {
     });
   });
 
-  updateMethodGroups();
+  // Initial pass runs last: toggleSexFields() -> updateMethodGroups() needs the method id lists above.
+  toggleSexFields();
 }
 
 function collectFormData() {
@@ -536,7 +552,7 @@ function collectFormData() {
     subcounty: getVal('subcounty'),
     district: getVal('district'),
     sex: getVal('sex'),
-    age: getInt('age'),
+    age_group: getVal('age_group'),
     is_new_user: getCheck('is_new_user'),
     is_revisit: getCheck('is_revisit'),
     previous_method: getVal('previous_method'),
@@ -593,7 +609,7 @@ function setupFormSubmission() {
     e.preventDefault();
     const btn = document.getElementById('submitBtn');
     btn.disabled = true;
-    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Saving...';
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span>Saving…';
 
     clearValidationErrors();
 
@@ -622,7 +638,7 @@ function setupFormSubmission() {
       }
     } finally {
       btn.disabled = false;
-      btn.innerHTML = '<i class="bi bi-check-circle me-1"></i>Save Registration';
+      btn.innerHTML = '<i class="ph ph-check-circle" aria-hidden="true"></i>Save registration';
     }
   });
 }
@@ -648,4 +664,67 @@ function showValidationErrors(errors) {
 function clearValidationErrors() {
   document.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
   document.querySelectorAll('.invalid-feedback').forEach(el => el.remove());
+}
+
+/**
+ * Presentation layer for the redesigned form. Purely additive: the original
+ * inputs (#sex select, checkboxes, number fields) stay the source of truth.
+ */
+function setupFormChrome() {
+  const form = document.getElementById('registrationForm');
+  if (!form) return;
+
+  const METHOD_QTY = ['pills_coc_cycles', 'pills_pop_cycles', 'pills_ecp_pieces',
+    'condoms_male_units', 'condoms_female_units',
+    'injectable_dmpa_im_doses', 'injectable_dmpa_sc_pa_doses', 'injectable_dmpa_sc_si_doses'];
+  const METHOD_CHECKS = ['implant_3_years', 'implant_5_years', 'iud_copper_t', 'iud_hormonal_3_years',
+    'iud_hormonal_5_years', 'tubal_ligation', 'vasectomy', 'fam_standard_days', 'fam_lam', 'fam_two_day'];
+
+  // Sex: segmented radios mirror the hidden <select id="sex"> used by skip logic and submit.
+  const sexSelect = document.getElementById('sex');
+  const sexRadios = Array.from(document.querySelectorAll('input[name="sex_choice"]'));
+  sexRadios.forEach(r => r.addEventListener('change', () => {
+    if (!r.checked || !sexSelect) return;
+    sexSelect.value = r.value;
+    sexSelect.classList.remove('is-invalid');
+    sexSelect.dispatchEvent(new Event('change', { bubbles: true }));
+  }));
+  function syncSexRadios() {
+    if (!sexSelect) return;
+    sexRadios.forEach(r => { r.checked = r.value === sexSelect.value; });
+  }
+
+  function refresh() {
+    let count = 0;
+    METHOD_QTY.forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const set = (parseInt(el.value, 10) || 0) > 0;
+      el.closest('.qty-field')?.classList.toggle('is-set', set);
+      if (set && !el.closest('.skip-hidden')) count += 1;
+    });
+    METHOD_CHECKS.forEach(id => {
+      const el = document.getElementById(id);
+      if (el && el.checked && !el.closest('.skip-hidden')) count += 1;
+    });
+    const meta = document.getElementById('methodCountMeta');
+    if (meta) meta.textContent = `${count} selected`;
+    const counter = document.getElementById('methodCountValue');
+    if (counter) counter.textContent = count;
+
+    // Section index: hide links to sections that skip logic or role has hidden.
+    document.querySelectorAll('.section-index a[data-target]').forEach(a => {
+      const target = document.getElementById(a.dataset.target);
+      const hidden = !target || target.classList.contains('d-none') || target.classList.contains('skip-hidden');
+      a.hidden = hidden;
+    });
+  }
+
+  form.addEventListener('input', refresh);
+  form.addEventListener('change', refresh);
+  // 'reset' fires before fields are restored; read them afterwards.
+  form.addEventListener('reset', () => setTimeout(() => { syncSexRadios(); refresh(); }, 0));
+
+  syncSexRadios();
+  refresh();
 }

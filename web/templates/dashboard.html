@@ -4,177 +4,199 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Dashboard – HMIS FP Register</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
-  <link href="{{.BasePath}}/static/css/style.css" rel="stylesheet">
+  {{template "head_assets" .}}
+  <link href="{{.BasePath}}/static/css/visuals.css?v=20261129.5" rel="stylesheet">
 </head>
-<body>
-  <!-- Sidebar -->
-  <div class="sidebar" id="sidebar">
-    <div class="brand">
-      <i class="bi bi-heart-pulse"></i> FP Register
-      <span class="badge bg-info">v1.0</span>
-    </div>
-    <nav class="mt-2">
-      <div class="nav-section">Main</div>
-      <a href="{{.BasePath}}/dashboard" class="nav-link"><i class="bi bi-speedometer2"></i> Dashboard</a>
-      <a href="{{.BasePath}}/register" class="nav-link"><i class="bi bi-plus-circle"></i> New Entry</a>
-      <a href="{{.BasePath}}/submissions" class="nav-link"><i class="bi bi-table"></i> Submissions</a>
-      <a href="{{.BasePath}}/guide" class="nav-link"><i class="bi bi-book"></i> Guide</a>
-      <div class="nav-section">Reports</div>
-      <a href="{{.BasePath}}/reports/fp-monthly" class="nav-link"><i class="bi bi-graph-up"></i> FP Monthly Report</a>
-      <div class="nav-section admin-only">Administration</div>
-      <a href="{{.BasePath}}/admin/users" class="nav-link admin-only"><i class="bi bi-people"></i> Users</a>
-      <a href="{{.BasePath}}/admin/facilities" class="nav-link superadmin-only"><i class="bi bi-hospital"></i> Facilities</a>
-      <a href="{{.BasePath}}/admin/audit-logs" class="nav-link admin-only facility-admin-audit"><i class="bi bi-shield-check"></i> Audit Logs</a>
-      <div class="nav-section">API</div>
-      <a href="{{.BasePath}}/swagger/index.html" class="nav-link" target="_blank"><i class="bi bi-code-slash"></i> API Docs</a>
-    </nav>
-    <div class="user-info">
-      <div class="fw-semibold user-name"></div>
-      <small class="user-role text-capitalize opacity-75"></small>
-      <div class="mt-1">
-        <a href="#" onclick="App.logout()" class="text-danger text-decoration-none" style="font-size:.78rem">
-          <i class="bi bi-box-arrow-left"></i> Sign Out
-        </a>
+<body class="app-shell">
+  <header class="top-bar">
+    {{template "topbar_brand" .}}
+    <div class="top-bar-title">
+      <div class="page-heading">
+        <div class="page-crumb">Overview</div>
+        <h1 class="page-title">Dashboard</h1>
       </div>
     </div>
-  </div>
+    <div class="top-bar-actions">
+      <div class="meta-chip" title="Data scope"><i class="ph ph-hospital" aria-hidden="true"></i><span class="user-facility"></span></div>
+      <a href="{{.BasePath}}/register" class="btn btn-primary"><i class="ph ph-plus" aria-hidden="true"></i><span class="btn-label">New entry</span></a>
+    </div>
+  </header>
 
-  <!-- Main content -->
+  {{template "sidebar" .}}
+
   <div class="main-content">
-    <div class="top-bar">
-      <div>
-        <button class="btn btn-sm btn-outline-secondary d-lg-none me-2" onclick="document.getElementById('sidebar').classList.toggle('show')">
-          <i class="bi bi-list"></i>
-        </button>
-        <strong>Dashboard</strong>
-      </div>
-      <div class="text-muted" style="font-size:.8rem">
-        <i class="bi bi-hospital me-1"></i><span class="user-facility"></span>
-      </div>
-    </div>
+    <main class="content-area" id="main" tabindex="-1">
+      <div class="dash" id="dash">
+        <section class="today g-5" aria-labelledby="todayTitle">
+          <div class="today__head">
+            <h2 class="today__title" id="todayTitle">Today</h2>
+            <time class="today__date" id="todayLabel"></time>
+          </div>
+          <p class="today__count" aria-live="polite"><span class="today__num" id="todayCount">–</span><span class="today__unit" id="todayUnit">entries recorded</span></p>
+          <div class="today__split" id="todaySplit" hidden>
+            <div class="mix-bar" role="img" id="mixBar" aria-label="">
+              <span class="mix-new" id="mixNew"></span>
+              <span class="mix-rev" id="mixRev"></span>
+              <span class="mix-none" id="mixNone"></span>
+            </div>
+            <dl class="today__legend">
+              <div><dt><span class="today__key today__key--new" aria-hidden="true"></span>New users</dt><dd id="newUsersCount">0</dd></div>
+              <div><dt><span class="today__key today__key--rev" aria-hidden="true"></span>Revisits</dt><dd id="revisitsCount">0</dd></div>
+            </dl>
+          </div>
+          <div class="today__empty" id="todayEmpty" hidden>
+            <p id="todayEmptyText">Nothing has been recorded today. Entries appear here as soon as they are saved.</p>
+            <a href="{{.BasePath}}/register" class="btn today__cta" id="todayCta"><i class="ph ph-plus" aria-hidden="true"></i>Record the first entry</a>
+          </div>
+        </section>
 
-    <div class="content-area">
-      <div class="row g-3 mb-4">
-        <div class="col-md-3">
-          <div class="card stat-card p-3">
-            <div class="stat-label">Today's Entries</div>
-            <div class="stat-value" id="todayCount">–</div>
-          </div>
-        </div>
-        <div class="col-md-3">
-          <div class="card stat-card p-3" style="border-left-color:#10b981">
-            <div class="stat-label">New Users Today</div>
-            <div class="stat-value" id="newUsersCount">–</div>
-          </div>
-        </div>
-        <div class="col-md-3">
-          <div class="card stat-card p-3" style="border-left-color:#f59e0b">
-            <div class="stat-label">Revisits Today</div>
-            <div class="stat-value" id="revisitsCount">–</div>
-          </div>
-        </div>
-        <div class="col-md-3">
-          <div class="card stat-card p-3" style="border-left-color:#8b5cf6">
-            <div class="stat-label">This Month</div>
-            <div class="stat-value" id="monthCount">–</div>
-          </div>
-        </div>
-      </div>
 
-      <div class="row g-3">
-        <div class="col-lg-8">
-          <div class="card">
-            <div class="card-header d-flex justify-content-between align-items-center">
-              Recent Submissions
-              <a href="{{.BasePath}}/submissions" class="btn btn-sm btn-outline-primary">View All</a>
+        <section class="panel visual g-7" id="vDays" aria-labelledby="vDaysTitle" aria-busy="true">
+          <header class="visual__head">
+            <div class="visual__titles">
+              <h2 class="visual__title" id="vDaysTitle">Entries by day and visit type</h2>
+              <p class="visual__sub" hidden></p>
             </div>
-            <div class="card-body p-0">
-              <div class="table-responsive">
-                <table class="table table-hover mb-0">
-                  <thead>
-                    <tr>
-                      <th>#</th>
-                      <th>Client</th>
-                      <th>Name</th>
-                      <th>Sex</th>
-                      <th>Age</th>
-                      <th>Type</th>
-                      <th>Date</th>
-                    </tr>
-                  </thead>
-                  <tbody id="recentBody">
-                    <tr><td colspan="7" class="text-center py-4"><div class="spinner-border spinner-border-sm text-primary"></div></td></tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <div class="visual__tools"></div>
+          </header>
+          <div class="visual__legend pbi-legend" hidden></div>
+          <div class="visual__body" style="--visual-h:212px"><div class="dash-skel" aria-hidden="true"><span class="skeleton" style="width:70%"></span><span class="skeleton" style="width:90%"></span><span class="skeleton" style="width:55%"></span><span class="skeleton" style="width:80%"></span></div></div>
+        </section>
+
+        <div class="report-head">
+          <div class="report-head__text">
+            <h2 class="report-title" id="reportTitle">Service statistics</h2>
+            <p class="report-meta"><span id="reportRange" aria-live="polite"></span><a href="{{.BasePath}}/reports/fp-monthly" class="link-arrow">Open monthly report <i class="ph ph-arrow-right" aria-hidden="true"></i></a></p>
           </div>
-        </div>
-        <div class="col-lg-4">
-          <div class="card">
-            <div class="card-header">Quick Actions</div>
-            <div class="card-body">
-              <a href="{{.BasePath}}/register" class="btn btn-primary w-100 mb-2">
-                <i class="bi bi-plus-circle me-1"></i> New Registration
-              </a>
-              <a href="{{.BasePath}}/submissions" class="btn btn-outline-secondary w-100 mb-2">
-                <i class="bi bi-search me-1"></i> Search Submissions
-              </a>
-              <a href="{{.BasePath}}/guide" class="btn btn-outline-info w-100">
-                <i class="bi bi-book me-1"></i> User Guide
-              </a>
+          <fieldset class="pbi-slicer" id="periodSlicer">
+            <legend class="pbi-slicer__title">Period</legend>
+            <div class="pbi-slicer__tiles">
+              <label class="pbi-slicer__tile"><input type="radio" name="period" value="this_month" checked><span>This month</span></label>
+              <label class="pbi-slicer__tile"><input type="radio" name="period" value="last_month"><span>Last month</span></label>
+              <label class="pbi-slicer__tile"><input type="radio" name="period" value="3m"><span>Last 3 months</span></label>
+              <label class="pbi-slicer__tile"><input type="radio" name="period" value="12m"><span>Last 12 months</span></label>
             </div>
-          </div>
+          </fieldset>
         </div>
+
+        <a class="panel pbi-card g-3" id="cardTotal" aria-busy="true"><span class="pbi-card__value"><span class="skeleton" aria-hidden="true"></span></span><span class="pbi-card__label">Entries</span></a>
+        <a class="panel pbi-card g-3" id="cardNew" aria-busy="true"><span class="pbi-card__value"><span class="skeleton" aria-hidden="true"></span></span><span class="pbi-card__label">New users</span></a>
+        <a class="panel pbi-card g-3" id="cardRevisits" aria-busy="true"><span class="pbi-card__value"><span class="skeleton" aria-hidden="true"></span></span><span class="pbi-card__label">Revisits</span></a>
+        <a class="panel pbi-card g-3" id="cardVisitors" aria-busy="true"><span class="pbi-card__value"><span class="skeleton" aria-hidden="true"></span></span><span class="pbi-card__label">Visitors</span></a>
+
+        <section class="panel visual g-7" id="vTrend" aria-labelledby="vTrendTitle" aria-busy="true">
+          <header class="visual__head">
+            <div class="visual__titles">
+              <h3 class="visual__title" id="vTrendTitle">Entries by day and visit type</h3>
+              <p class="visual__sub" hidden></p>
+            </div>
+            <div class="visual__tools"></div>
+          </header>
+          <div class="visual__legend pbi-legend" hidden></div>
+          <div class="visual__body" style="--visual-h:280px"><div class="dash-skel" aria-hidden="true"><span class="skeleton" style="width:70%"></span><span class="skeleton" style="width:90%"></span><span class="skeleton" style="width:55%"></span><span class="skeleton" style="width:80%"></span></div></div>
+        </section>
+
+        <section class="panel visual g-5 t-6" id="vSex" aria-labelledby="vSexTitle" aria-busy="true">
+          <header class="visual__head">
+            <div class="visual__titles">
+              <h3 class="visual__title" id="vSexTitle">Entries by sex</h3>
+            </div>
+            <div class="visual__tools"></div>
+          </header>
+          <div class="visual__legend pbi-legend" hidden></div>
+          <div class="visual__body" style="--visual-h:280px"><div class="dash-skel" aria-hidden="true"><span class="skeleton" style="width:60%"></span><span class="skeleton" style="width:80%"></span><span class="skeleton" style="width:45%"></span><span class="skeleton" style="width:70%"></span></div></div>
+        </section>
+
+        <section class="panel visual g-6 t-6" id="vAge" aria-labelledby="vAgeTitle" aria-busy="true">
+          <header class="visual__head">
+            <div class="visual__titles">
+              <h3 class="visual__title" id="vAgeTitle">Entries by age group and visit type</h3>
+            </div>
+            <div class="visual__tools"></div>
+          </header>
+          <div class="visual__legend pbi-legend" hidden></div>
+          <div class="visual__body" style="--visual-h:280px"><div class="dash-skel" aria-hidden="true"><span class="skeleton" style="width:70%"></span><span class="skeleton" style="width:90%"></span><span class="skeleton" style="width:55%"></span><span class="skeleton" style="width:80%"></span></div></div>
+        </section>
+
+        <section class="panel visual g-6" id="vMethods" aria-labelledby="vMethodsTitle" aria-busy="true">
+          <header class="visual__head">
+            <div class="visual__titles">
+              <h3 class="visual__title" id="vMethodsTitle">Visits by method and visit type</h3>
+              <p class="visual__sub" hidden></p>
+            </div>
+            <div class="visual__tools"></div>
+          </header>
+          <div class="visual__legend pbi-legend" hidden></div>
+          <div class="visual__body" style="--visual-h:280px"><div class="dash-skel" aria-hidden="true"><span class="skeleton" style="width:85%"></span><span class="skeleton" style="width:60%"></span><span class="skeleton" style="width:40%"></span><span class="skeleton" style="width:30%"></span></div></div>
+        </section>
+
+        <section class="panel visual g-6 t-6 g-trio" id="vCounsel" aria-labelledby="vCounselTitle" aria-busy="true">
+          <header class="visual__head">
+            <div class="visual__titles">
+              <h3 class="visual__title" id="vCounselTitle">Counseling by type and topic</h3>
+              <p class="visual__sub" hidden></p>
+            </div>
+            <div class="visual__tools"></div>
+          </header>
+          <div class="visual__body" style="--visual-h:264px"><div class="dash-skel" aria-hidden="true"><span class="skeleton" style="width:90%"></span><span class="skeleton" style="width:35%"></span><span class="skeleton" style="width:70%"></span><span class="skeleton" style="width:75%"></span></div></div>
+        </section>
+
+        <section class="panel visual g-6 t-6 g-trio" id="vHts" aria-labelledby="vHtsTitle" aria-busy="true">
+          <header class="visual__head">
+            <div class="visual__titles">
+              <h3 class="visual__title" id="vHtsTitle">Entries by HIV testing status</h3>
+            </div>
+            <div class="visual__tools"></div>
+          </header>
+          <div class="visual__body" style="--visual-h:264px"><div class="dash-skel" aria-hidden="true"><span class="skeleton" style="width:70%"></span><span class="skeleton" style="width:90%"></span><span class="skeleton" style="width:55%"></span><span class="skeleton" style="width:80%"></span></div></div>
+        </section>
+
+        <section class="panel visual g-4 g-trio" id="vFacility" hidden aria-labelledby="vFacilityTitle" aria-busy="true">
+          <header class="visual__head">
+            <div class="visual__titles">
+              <h3 class="visual__title" id="vFacilityTitle">Entries by facility</h3>
+              <p class="visual__sub" hidden></p>
+            </div>
+            <div class="visual__tools"></div>
+          </header>
+          <div class="visual__legend pbi-legend" hidden></div>
+          <div class="visual__body" style="--visual-h:264px"><div class="dash-skel" aria-hidden="true"><span class="skeleton" style="width:85%"></span><span class="skeleton" style="width:55%"></span><span class="skeleton" style="width:35%"></span><span class="skeleton" style="width:20%"></span></div></div>
+        </section>
+
+        <section class="panel" aria-labelledby="recentTitle">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title" id="recentTitle">Recent entries</h2>
+              <div class="panel-sub" id="recentSub">Latest recorded today</div>
+            </div>
+            <a href="{{.BasePath}}/submissions" class="link-arrow">View all <i class="ph ph-arrow-right" aria-hidden="true"></i></a>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover dash-recent">
+              <thead>
+                <tr>
+                  <th scope="col">Client</th>
+                  <th scope="col">Name</th>
+                  <th scope="col">Sex / Age group</th>
+                  <th scope="col">Type</th>
+                </tr>
+              </thead>
+              <tbody id="recentBody">
+                <tr class="skeleton-row"><td><span class="skeleton" style="width:110px"></span></td><td><span class="skeleton" style="width:140px"></span></td><td><span class="skeleton" style="width:50px"></span></td><td><span class="skeleton" style="width:64px"></span></td></tr>
+                <tr class="skeleton-row"><td><span class="skeleton" style="width:110px"></span></td><td><span class="skeleton" style="width:120px"></span></td><td><span class="skeleton" style="width:50px"></span></td><td><span class="skeleton" style="width:64px"></span></td></tr>
+                <tr class="skeleton-row"><td><span class="skeleton" style="width:110px"></span></td><td><span class="skeleton" style="width:150px"></span></td><td><span class="skeleton" style="width:50px"></span></td><td><span class="skeleton" style="width:64px"></span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
       </div>
-    </div>
+    </main>
   </div>
 
   <script>window.APP_BASE = '{{.BasePath}}';</script>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="{{.BasePath}}/static/js/app.js"></script>
-  <script>
-    document.addEventListener('DOMContentLoaded', async () => {
-      if (!App.requireAuth()) return;
-      App.initSidebar();
-
-      const today = new Date().toISOString().split('T')[0];
-      const monthStart = today.substring(0, 8) + '01';
-
-      try {
-        const [todayData, monthData] = await Promise.all([
-          App.api('GET', `/registrations?visit_date=${today}&per_page=100`),
-          App.api('GET', `/registrations?date_from=${monthStart}&date_to=${today}&per_page=1`),
-        ]);
-
-        const todayItems = todayData.data || [];
-        document.getElementById('todayCount').textContent = todayData.meta?.total || 0;
-        document.getElementById('newUsersCount').textContent = todayItems.filter(r => r.is_new_user).length;
-        document.getElementById('revisitsCount').textContent = todayItems.filter(r => r.is_revisit).length;
-        document.getElementById('monthCount').textContent = monthData.meta?.total || 0;
-
-        const recent = todayItems.slice(0, 10);
-        const tbody = document.getElementById('recentBody');
-        if (recent.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">No entries today</td></tr>';
-        } else {
-          tbody.innerHTML = recent.map(r => `
-            <tr style="cursor:pointer" onclick="window.location='{{.BasePath}}/submission/${r.id}'">
-              <td>${r.serial_number}</td>
-              <td class="fw-semibold">${r.client_number || 'Visitor'}</td>
-              <td>${r.surname} ${r.given_name}</td>
-              <td>${r.sex}</td>
-              <td>${r.age}</td>
-              <td>${r.is_new_user ? '<span class="badge badge-new">New</span>' : '<span class="badge badge-revisit">Revisit</span>'}</td>
-              <td>${r.visit_date}</td>
-            </tr>`).join('');
-        }
-      } catch (e) {
-        console.error(e);
-      }
-    });
-  </script>
+  <script src="{{.BasePath}}/static/js/app.js?v=20261129.3"></script>
+  <script src="{{.BasePath}}/static/js/visuals.js?v=20261129.6"></script>
+  <script src="{{.BasePath}}/static/js/dashboard.js?v=20261129.12"></script>
 </body>
 </html>

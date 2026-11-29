@@ -4,99 +4,96 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Users – HMIS FP Register</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
-  <link href="{{.BasePath}}/static/css/style.css" rel="stylesheet">
+  {{template "head_assets" .}}
 </head>
-<body>
-  <div class="sidebar" id="sidebar">
-    <div class="brand"><i class="bi bi-heart-pulse"></i> FP Register <span class="badge bg-info">v1.0</span></div>
-    <nav class="mt-2">
-      <div class="nav-section">Main</div>
-      <a href="{{.BasePath}}/dashboard" class="nav-link"><i class="bi bi-speedometer2"></i> Dashboard</a>
-      <a href="{{.BasePath}}/register" class="nav-link"><i class="bi bi-plus-circle"></i> New Entry</a>
-      <a href="{{.BasePath}}/submissions" class="nav-link"><i class="bi bi-table"></i> Submissions</a>
-      <a href="{{.BasePath}}/guide" class="nav-link"><i class="bi bi-book"></i> Guide</a>
-      <div class="nav-section">Reports</div>
-      <a href="{{.BasePath}}/reports/fp-monthly" class="nav-link"><i class="bi bi-graph-up"></i> FP Monthly Report</a>
-      <div class="nav-section admin-only">Administration</div>
-      <a href="{{.BasePath}}/admin/users" class="nav-link admin-only"><i class="bi bi-people"></i> Users</a>
-      <a href="{{.BasePath}}/admin/facilities" class="nav-link superadmin-only"><i class="bi bi-hospital"></i> Facilities</a>
-      <a href="{{.BasePath}}/admin/audit-logs" class="nav-link admin-only facility-admin-audit"><i class="bi bi-shield-check"></i> Audit Logs</a>
-    </nav>
-    <div class="user-info">
-      <div class="fw-semibold user-name"></div>
-      <small class="user-role text-capitalize opacity-75"></small>
-      <div class="mt-1"><a href="#" onclick="App.logout()" class="text-danger text-decoration-none" style="font-size:.78rem"><i class="bi bi-box-arrow-left"></i> Sign Out</a></div>
+<body class="app-shell">
+  <header class="top-bar">
+    {{template "topbar_brand" .}}
+    <div class="top-bar-title">
+      <div class="page-heading">
+        <div class="page-crumb">Administration</div>
+        <h1 class="page-title">User management</h1>
+      </div>
     </div>
-  </div>
+    <div class="top-bar-actions">
+      <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#userModal"><i class="ph ph-plus" aria-hidden="true"></i><span class="btn-label">Add user</span></button>
+    </div>
+  </header>
+
+  {{template "sidebar" .}}
 
   <div class="main-content">
-    <div class="top-bar">
-      <div>
-        <button class="btn btn-sm btn-outline-secondary d-lg-none me-2" onclick="document.getElementById('sidebar').classList.toggle('show')"><i class="bi bi-list"></i></button>
-        <strong>User Management</strong>
-      </div>
-      <button class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#userModal"><i class="bi bi-plus me-1"></i>Add User</button>
-    </div>
-
-    <div class="content-area">
-      <div class="card mb-3">
-        <div class="card-body d-flex flex-wrap align-items-center gap-2">
-          <div>
-            <label for="userUpload" class="form-label mb-0 me-2 fw-semibold">Bulk upload users (CSV)</label>
-          </div>
-          <input type="file" id="userUpload" accept=".csv" class="form-control form-control-sm" style="max-width:260px">
-          <button class="btn btn-sm btn-outline-primary" id="userUploadBtn"><i class="bi bi-upload me-1"></i>Upload</button>
-          <div class="text-muted small ms-auto">
-            Expected columns: full_name, email, password, role, facility_id
-          </div>
+    <main class="content-area" id="main" tabindex="-1">
+      <section class="upload-card" id="uploadCard" aria-labelledby="uploadTitle">
+        <div class="upload-icon" aria-hidden="true"><i class="ph ph-file-csv"></i></div>
+        <div class="upload-text">
+          <h2 class="upload-title m-0" id="uploadTitle">Bulk upload users</h2>
+          <div class="upload-sub">CSV columns: <span class="mono">full_name, email, password, role, facility_id</span></div>
+          <div class="upload-file d-none" id="userUploadName" aria-live="polite"></div>
         </div>
-      </div>
-
-      <div class="card">
-        <div class="card-body p-0">
-          <div class="table-responsive">
-            <table class="table table-hover mb-0">
-              <thead>
-                <tr><th>Name</th><th>Email</th><th>Role</th><th>Facility</th><th>Active</th><th></th></tr>
-              </thead>
-              <tbody id="usersBody">
-                <tr><td colspan="6" class="text-center py-4"><div class="spinner-border spinner-border-sm text-primary"></div></td></tr>
-              </tbody>
-            </table>
-          </div>
+        <div class="upload-actions">
+          <input type="file" id="userUpload" accept=".csv,text/csv" class="sr-input">
+          <label for="userUpload" class="btn btn-outline-secondary file-label"><i class="ph ph-paperclip" aria-hidden="true"></i><span id="userUploadLabel">Choose file</span></label>
+          <button type="button" class="btn btn-primary" id="userUploadBtn" disabled><i class="ph ph-upload-simple" aria-hidden="true"></i>Upload</button>
         </div>
-      </div>
-    </div>
+      </section>
+
+      <!-- Search, filters and saved views are built by FilterKit (filters.js) -->
+      <section id="filters" aria-label="Filters"></section>
+
+      <section class="panel" aria-labelledby="usersTitle">
+        <div class="panel-head" style="padding:14px 20px">
+          <h2 class="panel-title" id="usersTitle">Users <span class="count-pill" id="userCount">–</span></h2>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-hover">
+            <thead>
+              <tr>
+                <th scope="col">User</th>
+                <th scope="col">Role</th>
+                <th scope="col">Facility</th>
+                <th scope="col">Status</th>
+                <th scope="col"><span class="visually-hidden">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody id="usersBody">
+              <tr class="skeleton-row"><td><span class="skeleton" style="width:180px"></span></td><td><span class="skeleton" style="width:90px"></span></td><td><span class="skeleton" style="width:150px"></span></td><td><span class="skeleton" style="width:56px"></span></td><td></td></tr>
+              <tr class="skeleton-row"><td><span class="skeleton" style="width:160px"></span></td><td><span class="skeleton" style="width:90px"></span></td><td><span class="skeleton" style="width:130px"></span></td><td><span class="skeleton" style="width:56px"></span></td><td></td></tr>
+              <tr class="skeleton-row"><td><span class="skeleton" style="width:200px"></span></td><td><span class="skeleton" style="width:90px"></span></td><td><span class="skeleton" style="width:140px"></span></td><td><span class="skeleton" style="width:56px"></span></td><td></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <nav id="pager" hidden></nav>
+      </section>
+    </main>
   </div>
 
   <!-- Create / Edit User Modal -->
-  <div class="modal fade" id="userModal" tabindex="-1">
+  <div class="modal fade" id="userModal" tabindex="-1" aria-labelledby="userModalTitle" aria-hidden="true">
     <div class="modal-dialog">
       <div class="modal-content">
         <div class="modal-header">
-          <h5 class="modal-title" id="userModalTitle">Add User</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          <h2 class="modal-title" id="userModalTitle">Add User</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <form id="userForm">
           <input type="hidden" id="u_id" value="">
           <div class="modal-body">
             <div class="mb-3">
-              <label class="form-label">Full Name *</label>
+              <label class="form-label" for="u_full_name">Full name <span class="req">*</span></label>
               <input type="text" class="form-control" id="u_full_name" required>
             </div>
             <div class="mb-3">
-              <label class="form-label">Email *</label>
+              <label class="form-label" for="u_email">Email <span class="req">*</span></label>
               <input type="email" class="form-control" id="u_email" required>
             </div>
             <div class="mb-3" id="u_password_wrap">
-              <label class="form-label">Password *</label>
+              <label class="form-label" for="u_password">Password <span class="req">*</span></label>
               <input type="password" class="form-control" id="u_password" minlength="8">
               <div class="form-text" id="u_password_help">Leave blank when editing to keep current password</div>
             </div>
             <div class="mb-3">
-              <label class="form-label">Role *</label>
+              <label class="form-label" for="u_role">Role <span class="req">*</span></label>
               <select class="form-select" id="u_role" required>
                 <option value="facility_user">Facility User</option>
                 <option value="facility_admin">Facility Admin</option>
@@ -106,21 +103,21 @@
               </select>
             </div>
             <div class="mb-3 d-none" id="u_district_wrap">
-              <label class="form-label">District *</label>
+              <label class="form-label" for="u_district">District <span class="req">*</span></label>
               <select class="form-select" id="u_district">
                 <option value="">Select district…</option>
               </select>
               <div class="form-text">Districts come from facilities in the system. District biostatisticians are not linked to a single facility.</div>
             </div>
             <div class="mb-3" id="u_facility_wrap">
-              <label class="form-label">Facility</label>
+              <label class="form-label" for="u_facility_id">Facility</label>
               <select class="form-select" id="u_facility_id">
                 <option value="">No facility (Super Admin only)</option>
               </select>
             </div>
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
             <button type="submit" class="btn btn-primary" id="userSubmitBtn">Create User</button>
           </div>
         </form>
@@ -130,37 +127,111 @@
 
   <script>window.APP_BASE = '{{.BasePath}}';</script>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="{{.BasePath}}/static/js/app.js"></script>
+  <script src="{{.BasePath}}/static/js/app.js?v=20261129.3"></script>
+  <script src="{{.BasePath}}/static/js/filters.js?v=20261129.1"></script>
   <script>
     document.addEventListener('DOMContentLoaded', async () => {
       if (!App.requireAuth()) return;
       App.initSidebar();
 
-      async function loadUsers() {
-        try {
-          const data = await App.api('GET', '/users?per_page=100');
-          const tbody = document.getElementById('usersBody');
-          const users = data.data || [];
-          if (users.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">No users</td></tr>';
-            return;
-          }
-          tbody.innerHTML = users.map(u => `
+      const esc = (v) => App.escapeHtml(v);
+      const myRole = App.user && App.user.role;
+      const multiFacility = ['superadmin', 'district_biostatistician'].includes(myRole);
+      const ROLES = ['facility_user', 'facility_admin', 'reviewer', 'district_biostatistician', 'superadmin'];
+      let loadSeq = 0;
+
+      const kit = FilterKit.mount(document.getElementById('filters'), {
+        id: 'users',
+        search: { placeholder: 'Search name or email', label: 'Search users', param: 'search' },
+        noun: ['user', 'users'],
+        viewExample: 'e.g. Inactive facility users',
+        fields: [
+          { key: 'status', type: 'choice', place: 'bar', label: 'Status', anyLabel: 'All',
+            options: [{ value: 'active', label: 'Active', keywords: 'enabled' }, { value: 'inactive', label: 'Inactive', keywords: 'deactivated disabled' }] },
+          { key: 'role', type: 'multi', label: 'Role', options: ROLES.map(r => [r, App.roleLabel(r)]) },
+          { key: 'facility', type: 'select', label: 'Facility', param: 'facility_id', anyLabel: 'All facilities', missingLabel: 'Selected facility', hidden: !multiFacility },
+          { key: 'sort', type: 'select', label: 'Sort by', chip: 'Sort', isSort: true, anyLabel: 'Newest account first', options: [['name', 'Name, A to Z'], ['role', 'Role']] },
+        ],
+        count: async (params) => { params.set('per_page', '1'); return (await App.api('GET', '/users?' + params)).meta.total; },
+        onChange: () => loadUsers(),
+      });
+
+      function stateRow(icon, title, text, isError, action) {
+        return `<tr><td colspan="5" class="state-cell"><div class="state-block${isError ? ' is-error' : ''}"${isError ? ' role="alert"' : ''}>
+          <div class="state-icon" aria-hidden="true"><i class="ph ${icon}"></i></div>
+          <div class="state-title">${title}</div>
+          ${text ? `<div class="state-text">${text}</div>` : ''}
+          ${action || ''}
+        </div></td></tr>`;
+      }
+
+      function renderUsers(users) {
+        const tbody = document.getElementById('usersBody');
+        if (users.length === 0) {
+          tbody.innerHTML = kit.hasFilters()
+            ? stateRow('ph-magnifying-glass', 'No matching users', kit.state.q ? `Nothing matches “${esc(kit.state.q)}”. Try a different name or email.` : 'No user matches these filters.',
+              false, '<button type="button" class="btn btn-sm btn-outline-secondary mt-2" data-empty="clear">Clear filters</button>')
+            : stateRow('ph-users', 'No users yet', 'Add a user or upload a CSV to get started.');
+          return;
+        }
+        tbody.innerHTML = users.map((u, i) => {
+          const name = u.full_name || u.email;
+          const facility = u.facility ? u.facility.name : (u.district ? 'District: ' + u.district : '—');
+          const id = esc(u.id);
+          return `
             <tr>
-              <td class="fw-semibold">${u.full_name}</td>
-              <td>${u.email}</td>
-              <td><span class="badge bg-secondary text-capitalize">${u.role}</span></td>
-              <td>${u.facility ? u.facility.name : (u.district ? ('District: ' + u.district) : '–')}</td>
-              <td>${u.is_active ? '<span class="badge bg-success">Active</span>' : '<span class="badge bg-danger">Inactive</span>'}</td>
               <td>
-                ${u.is_active ? `<button class="btn btn-sm btn-outline-primary me-1" onclick="editUser('${u.id}')">Edit</button>` : ''}
-                ${u.is_active ? `<button class="btn btn-sm btn-outline-danger" onclick="deactivateUser('${u.id}')">Deactivate</button>` : ''}
+                <div class="user-cell">
+                  <div class="avatar av-${i % 5}" aria-hidden="true">${esc(App.initials(name))}</div>
+                  <div class="user-text"><strong title="${esc(name)}">${esc(name)}</strong><span title="${esc(u.email)}">${esc(u.email)}</span></div>
+                </div>
               </td>
-            </tr>`).join('');
+              <td><span class="role-pill role-${esc(u.role)}">${esc(App.roleLabel(u.role))}</span></td>
+              <td><div class="facility-cell" title="${esc(facility)}">${esc(facility)}</div></td>
+              <td>${u.is_active ? '<span class="status-dot is-active">Active</span>' : '<span class="status-dot is-inactive">Inactive</span>'}</td>
+              <td>
+                ${u.is_active ? `<div class="row-actions">
+                  <button type="button" class="btn btn-sm btn-outline-primary" onclick="editUser('${id}')" aria-label="Edit ${esc(name)}"><i class="ph ph-pencil-simple" aria-hidden="true"></i>Edit</button>
+                  <button type="button" class="btn btn-sm btn-outline-danger" onclick="deactivateUser('${id}')" aria-label="Deactivate ${esc(name)}">Deactivate</button>
+                </div>` : ''}
+              </td>
+            </tr>`;
+        }).join('');
+      }
+
+      async function loadUsers() {
+        const seq = ++loadSeq;
+        const tbody = document.getElementById('usersBody');
+        tbody.setAttribute('aria-busy', 'true');
+        try {
+          const params = kit.params();
+          params.set('page', kit.state.page);
+          params.set('per_page', kit.state.per);
+          const data = await App.api('GET', '/users?' + params);
+          if (seq !== loadSeq) return;
+          const users = data.data || [];
+          const meta = data.meta || { total: users.length, page: 1, per_page: Number(kit.state.per), total_pages: 1 };
+          if (kit.pageOutOfRange(users, meta)) return;
+          document.getElementById('userCount').textContent = (meta.total || 0).toLocaleString();
+          kit.setTotal(meta.total || 0);
+          renderUsers(users);
+          kit.renderPager(document.getElementById('pager'), meta);
         } catch (e) {
-          App.showToast('Failed to load users', 'error');
+          if (seq !== loadSeq) return;
+          document.getElementById('userCount').textContent = '–';
+          document.getElementById('pager').hidden = true;
+          tbody.innerHTML = stateRow('ph-warning', 'Couldn’t load users', 'Check your connection, then try again.', true,
+            '<button type="button" class="btn btn-sm btn-outline-secondary mt-2" data-empty="retry">Try again</button>');
+        } finally {
+          if (seq === loadSeq) tbody.removeAttribute('aria-busy');
         }
       }
+
+      document.getElementById('usersBody').addEventListener('click', (e) => {
+        const act = e.target.closest('[data-empty]')?.dataset.empty;
+        if (act === 'clear') kit.clear();
+        if (act === 'retry') loadUsers();
+      });
 
       let facilitiesList = [];
       async function loadFacilitiesDropdown() {
@@ -170,8 +241,12 @@
           const sel = document.getElementById('u_facility_id');
           sel.innerHTML = '<option value="">No facility (Super Admin only)</option>';
           facilitiesList.forEach(f => {
-            sel.innerHTML += `<option value="${f.id}">${f.name} (${f.code})</option>`;
+            const opt = document.createElement('option');
+            opt.value = f.id;
+            opt.textContent = `${f.name} (${f.code})`;
+            sel.appendChild(opt);
           });
+          kit.setOptions('facility', facilitiesList.map(f => ({ value: f.id, label: `${f.name} (${f.code})`, keywords: f.district || '' })));
         } catch (e) {}
       }
 
@@ -344,6 +419,19 @@
       };
 
       // Bulk upload users (CSV)
+      const uploadInput = document.getElementById('userUpload');
+      const uploadBtn = document.getElementById('userUploadBtn');
+      function syncUploadState() {
+        const file = uploadInput.files && uploadInput.files[0];
+        const nameEl = document.getElementById('userUploadName');
+        uploadBtn.disabled = !file;
+        document.getElementById('uploadCard').classList.toggle('has-file', !!file);
+        document.getElementById('userUploadLabel').textContent = file ? 'Change file' : 'Choose file';
+        nameEl.classList.toggle('d-none', !file);
+        nameEl.textContent = file ? `Selected: ${file.name}` : '';
+      }
+      uploadInput.addEventListener('change', syncUploadState);
+
       document.getElementById('userUploadBtn').addEventListener('click', async () => {
         const input = document.getElementById('userUpload');
         if (!input.files || input.files.length === 0) {
@@ -353,14 +441,20 @@
         const file = input.files[0];
         const formData = new FormData();
         formData.append('file', file);
+        uploadBtn.disabled = true;
+        uploadBtn.innerHTML = '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span>Uploading…';
         try {
           const res = await App.apiForm('POST', '/users/import', formData);
           const summary = res.data || res;
           App.showToast(`Imported ${summary.imported || 0} users${summary.failed && summary.failed > 0 ? ', some rows failed' : ''}`);
           input.value = '';
+          syncUploadState();
           await loadUsers();
         } catch (err) {
           App.showToast(err.message || 'Failed to import users', 'error');
+        } finally {
+          uploadBtn.innerHTML = '<i class="ph ph-upload-simple" aria-hidden="true"></i>Upload';
+          syncUploadState();
         }
       });
     });

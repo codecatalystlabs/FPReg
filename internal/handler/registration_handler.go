@@ -2,6 +2,8 @@ package handler
 
 import (
 	"net/http"
+	"strings"
+	"time"
 
 	"fpreg/internal/middleware"
 	"fpreg/internal/models"
@@ -114,30 +116,61 @@ func (h *RegistrationHandler) Create(c *gin.Context) {
 	utils.RespondCreated(c, reg)
 }
 
-// ListRegistrations godoc
-// @Summary      List FP register entries
-// @Tags         registrations
-// @Produce      json
-// @Security     BearerAuth
-// @Param        page query int false "Page"
-// @Param        per_page query int false "Per page"
-// @Param        visit_date query string false "Filter by visit date (YYYY-MM-DD)"
-// @Param        search query string false "Search by name, NIN, or client number"
-// @Param        sex query string false "Filter by sex (M/F)"
-// @Param        date_from query string false "From date"
-// @Param        date_to query string false "To date"
-// @Param        facility_id query string false "Filter by facility (district_biostatistician: must be in your district)"
-// @Success      200  {object} utils.APIResponse
-// @Router       /api/v1/registrations [get]
-func (h *RegistrationHandler) List(c *gin.Context) {
-	page, perPage := utils.GetPagination(c)
-
+// registrationFilterFromQuery builds a filter from query params and applies the
+// caller's data scope. It writes the error response and returns ok=false on failure.
+func (h *RegistrationHandler) registrationFilterFromQuery(c *gin.Context) (repository.RegistrationFilter, bool) {
 	f := repository.RegistrationFilter{
 		VisitDate: c.Query("visit_date"),
 		Search:    c.Query("search"),
-		Sex:       c.Query("sex"),
+		Sex:       strings.ToUpper(c.Query("sex")),
 		DateFrom:  c.Query("date_from"),
 		DateTo:    c.Query("date_to"),
+		Sort:      c.Query("sort"),
+	}
+	if f.Sex != "" && f.Sex != "M" && f.Sex != "F" {
+		utils.RespondError(c, http.StatusBadRequest, "sex must be M or F")
+		return f, false
+	}
+	for _, d := range []string{f.VisitDate, f.DateFrom, f.DateTo} {
+		if d == "" {
+			continue
+		}
+		if _, err := time.Parse("2006-01-02", d); err != nil {
+			utils.RespondError(c, http.StatusBadRequest, "Dates must be YYYY-MM-DD")
+			return f, false
+		}
+	}
+
+	switch c.Query("visit_type") {
+	case "new":
+		f.IsNewUser = boolPtr(true)
+	case "revisit":
+		f.IsNewUser = boolPtr(false)
+	}
+	switch c.Query("visitor") {
+	case "only":
+		f.IsVisitor = boolPtr(true)
+	case "exclude":
+		f.IsVisitor = boolPtr(false)
+	}
+	for _, g := range csvParam(c.Query("age_group")) {
+		n := models.NormalizeAgeGroup(g)
+		if n == "" {
+			utils.RespondError(c, http.StatusBadRequest, "age_group must be one of "+strings.Join(models.AgeGroups, ", "))
+			return f, false
+		}
+		f.AgeGroups = append(f.AgeGroups, n)
+	}
+	f.Named = yesNoParam(c.Query("named"))
+	f.Methods = csvParam(c.Query("method"))
+	f.HTSCodes = csvParam(c.Query("hts"))
+	f.Counseled = yesNoParam(c.Query("counseled"))
+	f.Switching = yesNoParam(c.Query("switching"))
+	f.SideEffects = yesNoParam(c.Query("side_effects"))
+	f.Referred = yesNoParam(c.Query("referred"))
+	if c.Query("created_by") == "me" {
+		uid := middleware.GetUserID(c)
+		f.CreatedBy = &uid
 	}
 
 	roleVal, _ := c.Get("user_role")
@@ -147,18 +180,18 @@ func (h *RegistrationHandler) List(c *gin.Context) {
 		d := middleware.GetUserDistrict(c)
 		if d == "" {
 			utils.RespondError(c, http.StatusForbidden, "No district assigned to your account")
-			return
+			return f, false
 		}
 		if fid := c.Query("facility_id"); fid != "" {
 			id, err := uuid.Parse(fid)
 			if err != nil {
 				utils.RespondError(c, http.StatusBadRequest, "Invalid facility_id")
-				return
+				return f, false
 			}
 			ok, ferr := h.facilityRepo.FacilityBelongsToDistrict(id, d)
 			if ferr != nil || !ok {
 				utils.RespondForbidden(c)
-				return
+				return f, false
 			}
 			f.FacilityID = &id
 		} else {
@@ -166,6 +199,69 @@ func (h *RegistrationHandler) List(c *gin.Context) {
 		}
 	} else {
 		f.FacilityID = middleware.GetScopedFacilityID(c)
+	}
+	return f, true
+}
+
+func boolPtr(b bool) *bool { return &b }
+
+// yesNoParam maps "yes"/"no" to a bool pointer; anything else means "don't filter".
+func yesNoParam(v string) *bool {
+	switch strings.ToLower(v) {
+	case "yes", "true", "1":
+		return boolPtr(true)
+	case "no", "false", "0":
+		return boolPtr(false)
+	}
+	return nil
+}
+
+func csvParam(v string) []string {
+	if strings.TrimSpace(v) == "" {
+		return nil
+	}
+	var out []string
+	for _, p := range strings.Split(v, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// ListRegistrations godoc
+// @Summary      List FP register entries
+// @Tags         registrations
+// @Produce      json
+// @Security     BearerAuth
+// @Param        page query int false "Page"
+// @Param        per_page query int false "Per page (max 100)"
+// @Param        visit_date query string false "Filter by visit date (YYYY-MM-DD)"
+// @Param        search query string false "Search by name, NIN, client number or phone"
+// @Param        sex query string false "Filter by sex (M/F)"
+// @Param        date_from query string false "From date (YYYY-MM-DD)"
+// @Param        date_to query string false "To date (YYYY-MM-DD)"
+// @Param        visit_type query string false "new or revisit"
+// @Param        visitor query string false "only or exclude"
+// @Param        age_group query string false "Comma-separated age groups (any of): <15, 15-19, 20-24, 25-49, 50+"
+// @Param        named query string false "yes = a client name was recorded, no = recorded without a name"
+// @Param        method query string false "Comma-separated fp_method codes (any of), e.g. COC,DMPA_SC,IMP3"
+// @Param        hts query string false "Comma-separated HTS codes (any of); NONE = not recorded"
+// @Param        counseled query string false "yes or no"
+// @Param        switching query string false "yes or no"
+// @Param        side_effects query string false "yes or no"
+// @Param        referred query string false "yes or no"
+// @Param        created_by query string false "me = entries you recorded"
+// @Param        sort query string false "visit_desc (default), visit_asc, name_asc, age_asc, age_desc (by age group), recent"
+// @Param        facility_id query string false "Filter by facility (district_biostatistician: must be in your district)"
+// @Success      200  {object} utils.APIResponse
+// @Router       /api/v1/registrations [get]
+func (h *RegistrationHandler) List(c *gin.Context) {
+	page, perPage := utils.GetPagination(c)
+
+	f, ok := h.registrationFilterFromQuery(c)
+	if !ok {
+		return
 	}
 
 	items, total, err := h.regSvc.List(page, perPage, f)
@@ -178,6 +274,53 @@ func (h *RegistrationHandler) List(c *gin.Context) {
 		Page: page, PerPage: perPage, Total: total,
 		TotalPages: utils.CalcTotalPages(total, perPage),
 	})
+}
+
+// SummarizeRegistrations godoc
+// @Summary      Count FP register entries by client type
+// @Description  Accepts the same filters as the list endpoint. visit_type is ignored so the
+// @Description  new / revisit split always covers both types.
+// @Tags         registrations
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object} utils.APIResponse
+// @Router       /api/v1/registrations/summary [get]
+func (h *RegistrationHandler) Summary(c *gin.Context) {
+	f, ok := h.registrationFilterFromQuery(c)
+	if !ok {
+		return
+	}
+	f.IsNewUser = nil
+	sum, err := h.regSvc.Summary(f)
+	if err != nil {
+		utils.RespondError(c, http.StatusInternalServerError, "Failed to count registrations")
+		return
+	}
+	utils.RespondOK(c, sum)
+}
+
+// RegistrationStats godoc
+// @Summary      Dashboard breakdowns of FP register entries
+// @Description  Accepts the same filters as the list endpoint (visit_type is ignored) and returns
+// @Description  counts by visit date, age group and sex, method family, HTS code, counselling and facility.
+// @Tags         registrations
+// @Produce      json
+// @Security     BearerAuth
+// @Param        parts query string false "Comma-separated breakdowns: summary, by_date, by_age_sex, by_method, by_hts, counseling, by_facility (default: all)"
+// @Success      200  {object} utils.APIResponse
+// @Router       /api/v1/registrations/stats [get]
+func (h *RegistrationHandler) Stats(c *gin.Context) {
+	f, ok := h.registrationFilterFromQuery(c)
+	if !ok {
+		return
+	}
+	f.IsNewUser = nil
+	stats, err := h.regSvc.Stats(f, csvParam(c.Query("parts")))
+	if err != nil {
+		utils.RespondError(c, http.StatusInternalServerError, "Failed to compute registration statistics")
+		return
+	}
+	utils.RespondOK(c, stats)
 }
 
 // GetRegistration godoc
@@ -205,6 +348,9 @@ func (h *RegistrationHandler) GetByID(c *gin.Context) {
 		utils.RespondForbidden(c)
 		return
 	}
+
+	// Opening a client's record is recorded in the audit log.
+	h.regSvc.LogView(reg, middleware.GetUserID(c), utils.GetClientIP(c), c.GetHeader("User-Agent"))
 
 	utils.RespondOK(c, reg)
 }

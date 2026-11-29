@@ -195,8 +195,8 @@ func (s *UserService) Create(input CreateUserInput, actorID uuid.UUID, ip, ua st
 		return nil, []utils.ErrorDetail{{Message: "Failed to create user"}}
 	}
 
-	s.auditSvc.Log(&actorID, user.FacilityID, models.AuditCreate,
-		"user", user.ID.String(), ip, ua, "Created user: "+user.Email)
+	s.auditSvc.LogChange(&actorID, user.FacilityID, models.AuditCreate,
+		"user", user.ID.String(), ip, ua, "Created user: "+user.Email, nil, s.userAuditSnapshot(&user))
 
 	return &user, nil
 }
@@ -205,8 +205,8 @@ func (s *UserService) GetByID(id uuid.UUID) (*models.User, error) {
 	return s.repo.FindByID(id)
 }
 
-func (s *UserService) List(page, perPage int, facilityID *uuid.UUID, districtScope string) ([]models.User, int64, error) {
-	return s.repo.List(page, perPage, facilityID, districtScope)
+func (s *UserService) List(page, perPage int, facilityID *uuid.UUID, districtScope string, f repository.UserFilter) ([]models.User, int64, error) {
+	return s.repo.List(page, perPage, facilityID, districtScope, f)
 }
 
 func (s *UserService) Update(id uuid.UUID, input CreateUserInput, actorID uuid.UUID, ip, ua string) (*models.User, error) {
@@ -230,6 +230,9 @@ func (s *UserService) Update(id uuid.UUID, input CreateUserInput, actorID uuid.U
 	if user.Role == models.RoleSuperAdmin && actorRole != models.RoleSuperAdmin {
 		return nil, errors.New("only superadmin can modify a superadmin user")
 	}
+
+	before := s.userAuditSnapshot(user)
+	passwordBefore := user.Password
 
 	if strings.TrimSpace(input.Email) != "" && input.Email != user.Email {
 		if !utils.IsValidEmail(input.Email) {
@@ -265,8 +268,7 @@ func (s *UserService) Update(id uuid.UUID, input CreateUserInput, actorID uuid.U
 		if err := s.repo.Update(user); err != nil {
 			return nil, err
 		}
-		s.auditSvc.Log(&actorID, user.FacilityID, models.AuditUpdate,
-			"user", user.ID.String(), ip, ua, "Updated user: "+user.Email)
+		s.logUserUpdate(actorID, user, before, passwordBefore, ip, ua)
 		return user, nil
 	}
 
@@ -344,8 +346,7 @@ func (s *UserService) Update(id uuid.UUID, input CreateUserInput, actorID uuid.U
 		return nil, err
 	}
 
-	s.auditSvc.Log(&actorID, user.FacilityID, models.AuditUpdate,
-		"user", user.ID.String(), ip, ua, "Updated user: "+user.Email)
+	s.logUserUpdate(actorID, user, before, passwordBefore, ip, ua)
 
 	return user, nil
 }
@@ -386,11 +387,42 @@ func (s *UserService) Deactivate(id uuid.UUID, actorID uuid.UUID, ip, ua string)
 		return errors.New("forbidden")
 	}
 
+	before := s.userAuditSnapshot(user)
 	user.IsActive = false
 	if err := s.repo.Update(user); err != nil {
 		return err
 	}
-	s.auditSvc.Log(&actorID, user.FacilityID, models.AuditAdminAction,
-		"user", user.ID.String(), ip, ua, "Deactivated user: "+user.Email)
+	s.auditSvc.LogChange(&actorID, user.FacilityID, models.AuditAdminAction,
+		"user", user.ID.String(), ip, ua, "Deactivated user: "+user.Email, before, s.userAuditSnapshot(user))
 	return nil
+}
+
+// userAuditSnapshot is what the audit log keeps about an account. It never
+// includes the password.
+func (s *UserService) userAuditSnapshot(u *models.User) map[string]interface{} {
+	snap := map[string]interface{}{
+		"full_name": u.FullName,
+		"email":     u.Email,
+		"role":      string(u.Role),
+		"district":  u.District,
+		"is_active": u.IsActive,
+	}
+	if u.FacilityID != nil {
+		name := u.FacilityID.String()
+		if f, err := s.facilityRepo.FindByID(*u.FacilityID); err == nil {
+			name = f.Name
+		}
+		snap["assigned_facility"] = name
+	}
+	return snap
+}
+
+func (s *UserService) logUserUpdate(actorID uuid.UUID, user *models.User, before map[string]interface{}, passwordBefore, ip, ua string) {
+	after := s.userAuditSnapshot(user)
+	if user.Password != passwordBefore {
+		before["password"] = "Unchanged"
+		after["password"] = "Changed"
+	}
+	s.auditSvc.LogChange(&actorID, user.FacilityID, models.AuditUpdate,
+		"user", user.ID.String(), ip, ua, "Updated user: "+user.Email, before, after)
 }

@@ -92,6 +92,8 @@ func Setup(r *gin.Engine, h Handlers, authSvc *service.AuthService, auditSvc *se
 	facilities.Use(middleware.AuthRequired(authSvc))
 	{
 		facilities.GET("", h.Facility.List)
+		// Static paths must be registered before /:id so they are not parsed as UUIDs.
+		facilities.GET("/facets", h.Facility.Facets)
 
 		facilityAdmin := facilities.Group("")
 		facilityAdmin.Use(middleware.RoleRequired(models.RoleSuperAdmin))
@@ -129,6 +131,8 @@ func Setup(r *gin.Engine, h Handlers, authSvc *service.AuthService, auditSvc *se
 	)
 	{
 		registrations.GET("", h.Registration.List)
+		registrations.GET("/summary", h.Registration.Summary)
+		registrations.GET("/stats", h.Registration.Stats)
 		registrations.GET("/:id", h.Registration.GetByID)
 		registrations.POST("", regWrite, h.Registration.Create)
 		registrations.PUT("/:id", regWrite, h.Registration.Update)
@@ -143,6 +147,8 @@ func Setup(r *gin.Engine, h Handlers, authSvc *service.AuthService, auditSvc *se
 	auditLogs.Use(middleware.RoleRequired(models.RoleSuperAdmin, models.RoleFacilityAdmin, models.RoleDistrictBiostatistician))
 	{
 		auditLogs.GET("", h.Audit.List)
+		auditLogs.GET("/summary", h.Audit.Summary)
+		auditLogs.GET("/:id", h.Audit.GetByID)
 	}
 
 	// FP monthly report: all authenticated facility roles may view; DHIS2 POST limited to admins / district biostat.
