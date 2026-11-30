@@ -23,14 +23,16 @@ mobile/
 │   │   ├── auth.ts            # Auth endpoints
 │   │   ├── registrations.ts   # Registration CRUD
 │   │   ├── optionSets.ts      # Option set lookup
-│   │   └── facilities.ts      # Facility endpoints
+│   │   ├── facilities.ts      # Facility endpoints
+│   │   └── reminders.ts       # Report reminders (district biostatisticians)
 │   ├── components/            # Reusable UI components
 │   │   ├── AppButton.tsx
 │   │   ├── AppInput.tsx
 │   │   ├── AppSelect.tsx
-│   │   ├── AppCheckbox.tsx
+│   │   ├── AppCheckbox.tsx      # checkbox row, or a pill chip with `compact`
+│   │   ├── AppSegmented.tsx     # one-tap choice (sex, visit type, yes/no)
 │   │   ├── AppCard.tsx
-│   │   ├── SectionHeader.tsx
+│   │   ├── FormSection.tsx      # form section card + FieldGroup
 │   │   ├── StatusBadge.tsx
 │   │   ├── EmptyState.tsx
 │   │   ├── LoadingState.tsx
@@ -54,7 +56,7 @@ mobile/
 │   ├── store/
 │   │   ├── authStore.ts       # Auth state + secure storage
 │   │   └── optionSetStore.ts  # Option set cache
-│   ├── theme/index.ts         # Colors, spacing, typography, shadows
+│   ├── theme/index.ts         # Colors, fonts, spacing, typography, shadows
 │   ├── types/index.ts         # TypeScript interfaces
 │   ├── constants/index.ts     # API URL, storage keys, roles
 │   └── utils/
@@ -62,6 +64,20 @@ mobile/
 │       ├── logger.ts          # Structured logging
 │       └── format.ts          # Date/text formatters
 ```
+
+## Theme
+
+The app uses the web app's "Bright" theme (`web/static/css/theme.css`): Public Sans
+throughout, blue `#0866FF` for actions and the current place, a grey canvas, white cards
+with one soft shadow, and no colour on the header or tab bar. Every colour, font and size
+comes from `src/theme/index.ts`.
+
+- Public Sans is bundled in `assets/fonts` (SIL Open Font License, `OFL.txt`) and loaded in
+  `App.tsx`. Each weight is its own font family (`fonts.regular`, `fonts.medium`,
+  `fonts.semibold`, `fonts.bold`): set `fontFamily`, never `fontWeight`.
+- The sign-in photograph (`assets/branding/login-bg.jpg`) is CC BY-NC 4.0 (Jonathan
+  Torgovnik/Getty Images/Images of Empowerment). The licence requires attribution; the credit
+  line was removed from the sign-in screen at the owner's request on 2026-11-30.
 
 ## Quick Start
 
@@ -107,6 +123,8 @@ Then press `a` for Android or `i` for iOS.
 | Edit Registration | Pre-filled form for updating records |
 | Profile | User info, facility, role, sign out |
 | Guide | Accordion-style user manual |
+| Reminders | District biostatisticians only: facilities whose monthly report is still to be sent to DHIS2, month by month. Opened from the bell on Home, the Home reminder card or Profile |
+| Reminder Settings | The person's own schedule: on/off, due day, days of notice, repeat interval |
 
 ## Role-Based Access
 
@@ -137,6 +155,15 @@ Then press `a` for Android or `i` for iOS.
 - **Cervical/Breast Screening**: shown only for female clients
 - **Cervical Treatment**: shown only when cervical status is positive
 - **LARC Removal Timing**: shown only when a removal reason is selected
+
+## Report reminders
+
+District biostatisticians see which facilities' monthly reports have not been sent to DHIS2.
+The server works this out (`GET /reminders`) from each person's own schedule; the app only
+shows the answer, in the app (there are no push notifications). `src/store/reminderStore.ts`
+holds it for the Home bell and card (`src/components/ReminderCard.tsx`) and the two reminder
+screens. Reports are sent from the web app's FP monthly report page: the mobile app has no
+DHIS2 sync.
 
 ## Offline Readiness
 

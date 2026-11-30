@@ -21,8 +21,14 @@ export const authApi = {
     await api.post('/auth/logout', { refresh_token: refreshToken });
   },
 
-  async me(): Promise<User> {
-    const { data } = await api.get<ApiResponse<User>>('/auth/me');
+  /** The server answers 400 with the reason ("current password is incorrect") in `message`. */
+  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    await api.post('/auth/change-password', { current_password: currentPassword, new_password: newPassword });
+  },
+
+  /** The account as the server has it now. `is_active` is not part of this answer. */
+  async me(): Promise<Omit<User, 'is_active'>> {
+    const { data } = await api.get<ApiResponse<Omit<User, 'is_active'>>>('/auth/me');
     return data.data!;
   },
 };

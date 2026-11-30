@@ -27,10 +27,12 @@ const AUDIT_ENTITIES = {
   facility: { label: 'Facility', keywords: 'facilities' },
   auth: { label: 'Sign-in and password', keywords: 'login auth password' },
   dhis2_sync: { label: 'DHIS2 sync', keywords: 'dhis2 report' },
+  reminder_preference: { label: 'Report reminder settings', keywords: 'reminders notifications schedule' },
 };
 
 // Register field names as the entry form labels them.
 const AUDIT_FIELDS = {
+  enabled: 'Reminders on', due_day: 'Report due day', lead_days: 'Days of notice', repeat_days: 'Repeat every (days)',
   visit_date: 'Visit date', serial_number: 'Serial number', client_number: 'Client number', is_visitor: 'Visitor',
   nin: 'NIN', surname: 'Surname', given_name: 'Given name', phone_number: 'Phone number',
   village: 'Village / cell / zone', parish: 'Parish / ward', subcounty: 'Subcounty / division', district: 'District',
@@ -74,7 +76,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
   let loadSeq = 0;
   let lastTotal = 0;
-  let usersLoaded = false, facilitiesLoaded = false;
   const details = new Map(); // entry id → loaded detail
   const entries = new Map(); // entry id → list row
 
@@ -97,8 +98,9 @@ document.addEventListener('DOMContentLoaded', () => {
       { key: 'action', type: 'multi', label: 'Action', options: actionOptions(),
         help: 'Counts are for the other filters you have set.' },
       { key: 'entity', type: 'multi', label: 'Record type', options: Object.entries(AUDIT_ENTITIES).map(([value, e]) => ({ value, label: e.label, keywords: e.keywords })) },
-      { key: 'user', type: 'select', label: 'User', param: 'user_id', anyLabel: 'Anyone', missingLabel: 'Selected user' },
-      { key: 'facility', type: 'select', label: 'Facility', param: 'facility_id', anyLabel: 'All facilities', missingLabel: 'Selected facility', hidden: !multiFacility },
+      { key: 'user', type: 'select', label: 'User', param: 'user_id', anyLabel: 'Anyone', missingLabel: 'Selected user', noun: ['user', 'users'], icon: 'ph-user', load: loadUsers },
+      { key: 'facility', type: 'select', label: 'Facility', param: 'facility_id', anyLabel: 'All facilities', missingLabel: 'Selected facility', hidden: !multiFacility,
+        noun: ['facility', 'facilities'], icon: 'ph-hospital', load: () => App.facilities.options() },
       { key: 'sort', type: 'select', label: 'Order', chip: 'Order', isSort: true, anyLabel: 'Newest first', options: [['oldest', 'Oldest first']] },
     ],
     // The summary endpoint ignores "action" so it can count every action; apply it here.
@@ -107,25 +109,19 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!draft.action.length) return sum.total;
       return sum.by_action.filter(a => draft.action.includes(a.action)).reduce((n, a) => n + a.total, 0);
     },
-    onOpen: () => { loadUsers(); loadFacilities(); },
     onChange: () => load(),
   });
+  /** Every user this account may see (the API pages at 100), for the "User" filter. */
   async function loadUsers() {
-    if (usersLoaded) return;
-    usersLoaded = true;
-    try {
-      const res = await App.api('GET', '/users?per_page=100&sort=name');
-      kit.setOptions('user', (res.data || []).map(u => ({ value: u.id, label: u.full_name || u.email, keywords: u.email })));
-    } catch { usersLoaded = false; }
-  }
-  async function loadFacilities() {
-    if (facilitiesLoaded || !multiFacility) return;
-    facilitiesLoaded = true;
-    try {
-      const res = await App.api('GET', '/facilities?per_page=1000');
-      kit.setOptions('facility', (res.data || []).map(f => ({ value: f.id, label: f.name + (f.code ? ` (${f.code})` : ''), keywords: f.district || '' }))
-        .sort((a, b) => a.label.localeCompare(b.label)));
-    } catch { facilitiesLoaded = false; }
+    const out = [];
+    let page = 1, pages = 1;
+    do {
+      const res = await App.api('GET', `/users?per_page=100&sort=name&page=${page}`);
+      out.push(...(res.data || []));
+      pages = (res.meta && res.meta.total_pages) || 1;
+      page += 1;
+    } while (page <= pages && page <= 20);
+    return out.map(u => ({ value: u.id, label: u.full_name || u.email, keywords: u.email, meta: App.roleLabel(u.role) }));
   }
 
   /* ---------- Formatting ---------- */
@@ -460,7 +456,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  if (kit.state.user) loadUsers();
-  if (kit.state.facility) loadFacilities();
+  // A filter restored from the link needs its options so the chip can show a name
+  if (kit.state.user) kit.ensureOptions('user');
+  if (kit.state.facility) kit.ensureOptions('facility');
   load();
 });

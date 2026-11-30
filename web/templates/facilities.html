@@ -78,8 +78,9 @@
 
   <script>window.APP_BASE = '{{.BasePath}}';</script>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="{{.BasePath}}/static/js/app.js?v=20261129.3"></script>
-  <script src="{{.BasePath}}/static/js/filters.js?v=20261129.1"></script>
+  <script src="{{.BasePath}}/static/js/app.js?v=20261130.2"></script>
+  <script src="{{.BasePath}}/static/js/reminders.js?v=20261130.1"></script>
+  <script src="{{.BasePath}}/static/js/filters.js?v=20261130.2"></script>
   <script>
     document.addEventListener('DOMContentLoaded', async () => {
       if (!App.requireAuth()) return;
@@ -202,7 +203,13 @@
       });
 
       async function deleteFacility(id, name) {
-        if (!confirm(`Delete facility "${name}"?`)) return;
+        const ok = await App.confirm({
+          title: `Delete ${name}?`,
+          body: 'The facility is removed from every list. This cannot be undone here.',
+          confirm: 'Delete facility',
+          danger: true,
+        });
+        if (!ok) return;
         try {
           await App.api('DELETE', `/facilities/${encodeURIComponent(id)}`);
           App.showToast('Facility deleted');

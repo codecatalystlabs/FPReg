@@ -1,7 +1,19 @@
-import React, { useState } from 'react';
-import { ScrollView, View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ScrollView, View, Text, StyleSheet } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, spacing, typography, radii, shadows } from '../theme';
+import Animated, {
+  interpolateColor,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import { PressableScale } from '../components/PressableScale';
+import { Collapsible } from '../components/Reveal';
+import { useBottomSpace } from '../navigation/tabBarInset';
+import { navigateToMainStack } from '../navigation/navigationHelpers';
+import { colors, contentColumn, duration, easing, haptic, radii, shadows, sizes, spacing, typography } from '../theme';
 
 interface AccordionItem {
   title: string;
@@ -24,13 +36,13 @@ const sections: AccordionItem[] = [
     icon: 'person',
     content:
       '• Serial Number: Auto-generated per month per facility.\n' +
-      '• Client Number: Auto-generated in format FACILITY-DATE-SEQ (e.g., MRRH-260314-001). Visitors do not get a client number.\n' +
+      '• Client Number: Auto-generated from the facility prefix, the visit date and a sequence (e.g., MRRH260314001). Visitors do not get a client number.\n' +
       '• NIN: National Identification Number, optional.\n' +
       '• Name: Surname and given name are required.\n' +
       "• Phone: Client's contact number.\n" +
       '• Address: Village, Parish, Subcounty, District.\n' +
       '• Sex: M (Male) or F (Female).\n' +
-      "• Age: Client's age in years (0\u2013120).",
+      '• Age group: Under 15, 15\u201319, 20\u201324, 25\u201349 or 50 and above. For female clients the oldest group is 25\u201349.',
   },
   {
     title: 'Visit Type (Columns 8–11)',
@@ -108,8 +120,8 @@ const sections: AccordionItem[] = [
     icon: 'barcode',
     content:
       'Client numbers are automatically generated with the format:\n' +
-      'FACILITY_PREFIX–YYMMDD–SEQ\n\n' +
-      'Example: MRRH-260314-001\n\n' +
+      'FACILITY_PREFIX + YYMMDD + SEQ, written without spaces or dashes\n\n' +
+      'Example: MRRH260314001\n\n' +
       '• FACILITY_PREFIX: Abbreviation configured for each facility.\n' +
       '• YYMMDD: Date of visit.\n' +
       '• SEQ: Daily sequence number starting from 001, resets each day.\n' +
@@ -124,83 +136,159 @@ const sections: AccordionItem[] = [
       '• "Reason required when switching": If switching is checked, select a reason.\n' +
       '• "Visit date must be YYYY-MM-DD": Use the correct date format.\n' +
       '• "Sex must be M or F": Only valid values are M or F.\n' +
-      '• "Age must be between 0 and 120": Enter a valid age.',
+      '• "Age group is required": Choose the client\'s age group.',
   },
 ];
 
 export function GuideScreen() {
   const [expanded, setExpanded] = useState<number | null>(0);
+  const bottomSpace = useBottomSpace();
+  const nav = useNavigation();
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.title}>User Guide</Text>
-      <Text style={styles.subtitle}>
-        HMIS MCH 007 — Integrated Family Planning Register
-      </Text>
+    <ScrollView style={styles.container} contentContainerStyle={[styles.content, { paddingBottom: bottomSpace }]}>
+      <View style={contentColumn}>
+        <Text style={styles.subtitle}>HMIS MCH 007 Integrated Family Planning Register</Text>
 
-      {sections.map((section, index) => (
-        <View key={index} style={styles.accordion}>
-          <TouchableOpacity
-            style={styles.accordionHeader}
-            onPress={() => setExpanded(expanded === index ? null : index)}
-            activeOpacity={0.7}
-          >
-            <View style={styles.headerLeft}>
-              <View style={[styles.iconBox, { backgroundColor: expanded === index ? colors.primary : colors.border }]}>
-                <Ionicons name={section.icon} size={16} color={expanded === index ? colors.textInverse : colors.textSecondary} />
-              </View>
-              <Text style={styles.headerText}>{section.title}</Text>
-            </View>
-            <Ionicons
-              name={expanded === index ? 'chevron-up' : 'chevron-down'}
-              size={18}
-              color={colors.textMuted}
-            />
-          </TouchableOpacity>
-          {expanded === index && (
-            <View style={styles.accordionBody}>
-              <Text style={styles.bodyText}>{section.content}</Text>
-            </View>
-          )}
-        </View>
-      ))}
+        {/* The first-run introduction stays available: skipping it loses nothing */}
+        <PressableScale
+          accessibilityRole="button"
+          accessibilityLabel="Show the introduction"
+          accessibilityHint="Four short illustrated pages on how the app follows the paper register"
+          onPress={() => navigateToMainStack(nav, 'Intro')}
+          scaleTo={0.98}
+          tint={{ rest: colors.primaryLight, pressed: colors.fill }}
+          style={styles.intro}
+        >
+          <View style={styles.introDisc}>
+            <Ionicons name="play" size={16} color={colors.textInverse} />
+          </View>
+          <View style={styles.introText}>
+            <Text style={styles.introTitle}>Show the introduction</Text>
+            <Text style={styles.introNote}>Four short illustrated pages on how the app follows the paper register</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.primaryText} />
+        </PressableScale>
+
+        {sections.map((section, index) => (
+          <GuideSection
+            key={index}
+            section={section}
+            open={expanded === index}
+            onToggle={() => {
+              haptic('select');
+              setExpanded(expanded === index ? null : index);
+            }}
+          />
+        ))}
+      </View>
     </ScrollView>
+  );
+}
+
+/** One topic. The body grows open in place while the disc fills blue and the chevron turns over. */
+function GuideSection({ section, open, onToggle }: { section: AccordionItem; open: boolean; onToggle: () => void }) {
+  const reduced = useReducedMotion();
+  const progress = useSharedValue(open ? 1 : 0);
+
+  useEffect(() => {
+    progress.value = withTiming(open ? 1 : 0, { duration: reduced ? 0 : duration.base, easing: easing.out });
+  }, [open, reduced]);
+
+  const disc = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(progress.value, [0, 1], [colors.fill, colors.primary]),
+  }));
+  const iconRest = useAnimatedStyle(() => ({ opacity: 1 - progress.value }));
+  const iconOpen = useAnimatedStyle(() => ({ opacity: progress.value }));
+  const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${progress.value * 180}deg` }] }));
+
+  return (
+    <View style={styles.accordion}>
+      <PressableScale
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={onToggle}
+        scaleTo={1}
+        tint={{ rest: colors.surface, pressed: colors.surfaceSubtle }}
+        style={styles.accordionHeader}
+      >
+        <Animated.View style={[styles.iconDisc, disc]}>
+          <Animated.View style={[styles.iconLayer, iconRest]}>
+            <Ionicons name={section.icon} size={18} color={colors.textStrong} />
+          </Animated.View>
+          <Animated.View style={[styles.iconLayer, iconOpen]}>
+            <Ionicons name={section.icon} size={18} color={colors.textInverse} />
+          </Animated.View>
+        </Animated.View>
+        <Text style={styles.headerText}>{section.title}</Text>
+        <Animated.View style={chevron}>
+          <Ionicons name="chevron-down" size={18} color={colors.textMuted} />
+        </Animated.View>
+      </PressableScale>
+      <Collapsible open={open}>
+        <View style={styles.accordionBody}>
+          <Text style={styles.bodyText}>{section.content}</Text>
+        </View>
+      </Collapsible>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: spacing.lg, paddingBottom: spacing.xxxl },
-  title: { ...typography.h2, color: colors.text, marginBottom: spacing.xs },
-  subtitle: { ...typography.bodySmall, color: colors.textMuted, marginBottom: spacing.xxl },
+  content: { padding: spacing.lg, paddingTop: 0 },
+  subtitle: { ...typography.body, color: colors.textSecondary, marginBottom: spacing.lg, paddingHorizontal: spacing.xs },
+  intro: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    minHeight: 64,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+    marginBottom: spacing.lg,
+    borderRadius: radii.lg,
+  },
+  introDisc: {
+    width: sizes.iconDisc,
+    height: sizes.iconDisc,
+    borderRadius: radii.full,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  introText: { flex: 1, minWidth: 0 },
+  introTitle: { ...typography.h4, color: colors.primaryText },
+  introNote: { ...typography.bodySmall, color: colors.textSecondary },
   accordion: {
     backgroundColor: colors.surface,
-    borderRadius: radii.md,
+    borderRadius: radii.lg,
     marginBottom: spacing.sm,
     overflow: 'hidden',
-    ...shadows.sm,
+    ...shadows.card,
   },
   accordionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: spacing.lg,
+    gap: spacing.md,
+    minHeight: 56,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
   },
-  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flex: 1 },
-  iconBox: {
-    width: 28,
-    height: 28,
-    borderRadius: radii.sm,
+  iconDisc: {
+    width: sizes.iconDisc,
+    height: sizes.iconDisc,
+    borderRadius: radii.full,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  iconLayer: { position: 'absolute' },
   headerText: { ...typography.h4, color: colors.text, flex: 1 },
   accordionBody: {
     paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.lg,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.divider,
     paddingTop: spacing.md,
+    paddingBottom: spacing.lg,
+    borderTopWidth: 1,
+    borderTopColor: colors.divider,
   },
-  bodyText: { ...typography.body, color: colors.textSecondary, lineHeight: 22 },
+  bodyText: { ...typography.body, lineHeight: 24, color: colors.textSecondary },
 });

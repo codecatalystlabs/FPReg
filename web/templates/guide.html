@@ -25,6 +25,10 @@
         <div class="card-body">
           <h4 class="text-primary mb-3">HMIS MCH 007: Integrated Family Planning Register</h4>
           <p class="text-muted">This digital system implements the Uganda Ministry of Health HMIS Form 007 – Integrated Family Planning Register (Print Version July 2024). This guide explains how to use the system and how each field maps to the paper register.</p>
+          <div class="guide-tour">
+            <div class="guide-tour__text"><strong>New here, or showing a colleague?</strong><span>The welcome tour covers the essentials in four short steps, with examples you can try.</span></div>
+            <button type="button" class="btn btn-primary" id="guideTour"><i class="ph ph-signpost" aria-hidden="true"></i>Take the tour</button>
+          </div>
         </div>
       </div>
 
@@ -41,6 +45,7 @@
             <li><a href="#roles">User Roles &amp; Data Access</a></li>
             <li><a href="#validation">Common Validation Errors</a></li>
             <li><a href="#api">API Usage for Mobile Apps</a></li>
+            <li><a href="#reminders">Monthly Report Reminders</a></li>
           </ol>
         </div>
       </div>
@@ -416,16 +421,35 @@
         </div>
       </div>
 
+
+      <!-- 9. Report reminders -->
+      <div class="guide-section" id="reminders">
+        <h4><i class="ph ph-bell me-1"></i> 9. Monthly Report Reminders</h4>
+        <div class="card">
+          <div class="card-body">
+            <p>District biostatisticians are reminded when a facility in their district has entries for a month whose report has not yet been sent to DHIS2. The reminder appears on the bell in the top bar, as a banner on the Dashboard and the FP monthly report, and on Home in the mobile app.</p>
+            <ul>
+              <li><strong>What counts as sent</strong>: DHIS2 accepted a sync of that facility's report for the month. Facilities that recorded no family planning method in the month have nothing to send and are not listed.</li>
+              <li><strong>Your schedule</strong>: open the bell, then the gear. Choose the day of the following month reports are due (default the 15th), how many days before to start (default 7) and how often to repeat (default every day). You can also switch reminders off. The settings are yours only; nobody sets them for you.</li>
+              <li><strong>Remind me later</strong> hides the reminder until your next reminder day. Unsent reports stay listed under the bell.</li>
+              <li><strong>Earlier months</strong>: a report still unsent from either of the two months before stays listed as overdue until it is sent.</li>
+              <li><strong>Sending</strong>: select a facility in the list to open its FP monthly report for that month, then use Sync to DHIS2. A facility marked &ldquo;No DHIS2 org unit yet&rdquo; needs a system administrator to set one first.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
   <script>window.APP_BASE = '{{.BasePath}}';</script>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="{{.BasePath}}/static/js/app.js?v=20261129.3"></script>
+  <script src="{{.BasePath}}/static/js/app.js?v=20261130.2"></script>
+  <script src="{{.BasePath}}/static/js/reminders.js?v=20261130.1"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (!App.requireAuth()) return;
       App.initSidebar();
+      document.getElementById('guideTour')?.addEventListener('click', (e) => App.tour.start({ returnFocus: e.currentTarget }));
     });
   </script>
 </body>

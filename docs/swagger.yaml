@@ -192,6 +192,17 @@ definitions:
       role:
         type: string
     type: object
+  service.ReminderPreferenceInput:
+    properties:
+      due_day:
+        type: integer
+      enabled:
+        type: boolean
+      lead_days:
+        type: integer
+      repeat_days:
+        type: integer
+    type: object
   utils.APIError:
     properties:
       errors:
@@ -890,6 +901,63 @@ paths:
       summary: Count FP register entries by client type
       tags:
       - registrations
+  /api/v1/reminders:
+    get:
+      description: Which monthly reports are still to be sent to DHIS2 for the user's
+        district, and whether to remind them now under their own schedule.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/utils.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Report reminders for the signed-in user
+      tags:
+      - reminders
+  /api/v1/reminders/dismiss:
+    post:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/utils.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Dismiss the reminder until the next reminder day
+      tags:
+      - reminders
+  /api/v1/reminders/preferences:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Reminder schedule
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/service.ReminderPreferenceInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/utils.APIResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/utils.APIError'
+      security:
+      - BearerAuth: []
+      summary: Save the signed-in user's reminder schedule
+      tags:
+      - reminders
   /api/v1/reports/family-planning/monthly:
     get:
       parameters:

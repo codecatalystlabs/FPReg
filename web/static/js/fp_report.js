@@ -17,6 +17,15 @@ document.addEventListener('DOMContentLoaded', async () => {
   const mm = String(now.getMonth() + 1).padStart(2, '0');
   monthEl.value = mm;
 
+  // A report reminder links here with ?period=YYYYMM&facility_id=…: open on that report.
+  const linked = new URLSearchParams(window.location.search);
+  const linkedPeriod = /^(20\d{2})(0[1-9]|1[0-2])$/.exec(linked.get('period') || '');
+  if (linkedPeriod) {
+    yearEl.value = linkedPeriod[1];
+    monthEl.value = linkedPeriod[2];
+  }
+  const linkedFacility = linked.get('facility_id') || '';
+
   const METHODS = [
     { code: 'FP01', name: 'Combined Oral Contraceptives Pills (COCs)' },
     { code: 'FP02', name: 'Progesterone Only Pills (POP)' },
@@ -56,23 +65,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     m.show();
   }
 
-  /** Follows API pagination until all facilities are loaded (per_page capped at 10000 server-side). */
-  async function fetchAllFacilities() {
-    const all = [];
-    let page = 1;
-    const perPage = 2000;
-    for (;;) {
-      const res = await App.api('GET', `/facilities?page=${page}&per_page=${perPage}`);
-      const batch = res.data || [];
-      all.push(...batch);
-      const meta = res.meta;
-      const totalPages = meta && meta.total_pages != null ? meta.total_pages : 1;
-      if (page >= totalPages || batch.length === 0) break;
-      page += 1;
-    }
-    return all;
-  }
-
   const userRole = App.user && App.user.role;
   const lockedFacilityRoles = ['facility_user', 'reviewer', 'facility_admin'];
 
@@ -99,7 +91,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  async function loadFacilitiesDropdown() {
+  // The facility box is a Picker: it shows that the list is loading, lets you type to find one
+  // facility among thousands, and offers "Try again" when the list cannot be fetched.
+  const facilityPicker = Picker.for(facilityEl, { noun: ['facility', 'facilities'], icon: 'ph-hospital' });
+  function loadFacilitiesDropdown() { return facilityPicker.load(fillFacilities); }
+
+  async function fillFacilities() {
     const sel = facilityEl;
     const helpEl = document.getElementById('facilityFilterHelp');
 
@@ -128,8 +125,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
-    try {
-      const list = await fetchAllFacilities();
+    {
+      const list = await App.facilities.all();
       const keep = sel.value;
       sel.disabled = false;
       sel.innerHTML = '<option value="">All allowed facilities (combined totals in table)</option>';
@@ -137,10 +134,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         const opt = document.createElement('option');
         opt.value = f.id;
         opt.textContent = `${f.name} (${f.code})`;
+        // Shown beside the name in the picker, and searchable
+        if (f.district) { opt.dataset.meta = f.district; opt.dataset.kw = f.district; }
         sel.appendChild(opt);
       });
       const uid = App.user && App.user.facility_id;
-      if (userRole !== 'superadmin' && uid && Array.from(sel.options).some((o) => o.value === uid)) {
+      if (linkedFacility && Array.from(sel.options).some((o) => o.value === linkedFacility)) {
+        sel.value = linkedFacility;
+      } else if (userRole !== 'superadmin' && uid && Array.from(sel.options).some((o) => o.value === uid)) {
         sel.value = uid;
       } else if (keep && Array.from(sel.options).some((o) => o.value === keep)) {
         sel.value = keep;
@@ -156,9 +157,6 @@ document.addEventListener('DOMContentLoaded', async () => {
           helpEl.textContent = 'Choose a facility to filter the table.';
         }
       }
-    } catch (e) {
-      console.error(e);
-      App.showToast('Could not load facility list', 'error');
     }
   }
 
@@ -359,8 +357,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       App.showToast('Select a facility, then Sync to DHIS2 (superadmin).', 'warning');
       return;
     }
-    const scopeNote = fid ? 'this facility' : 'all facilities in your scope';
-    if (!confirm(`Post ${period} aggregated FP data to DHIS2 for ${scopeNote}?`)) return;
+    const monthName = new Date(Number(period.slice(0, 4)), Number(period.slice(4)) - 1, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+    const facilityName = fid && facilityEl.selectedOptions[0] ? facilityEl.selectedOptions[0].textContent : '';
+    const sure = await App.confirm({
+      title: `Send the ${monthName} report to DHIS2?`,
+      body: fid ? `The totals for ${facilityName} will be posted to DHIS2.` : 'The totals for every facility you can see will be posted to DHIS2, one facility at a time.',
+      confirm: 'Send to DHIS2',
+    });
+    if (!sure) return;
 
     try {
       const body = {
@@ -375,6 +379,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       const bad = logs.length - ok;
       const summaryHtml = formatSyncSummaryHtml(o);
       showDHIS2Modal('DHIS2 sync result', summaryHtml, o);
+      // Report reminders count what is still unsent; a sync may have just changed that.
+      document.dispatchEvent(new CustomEvent('fp:report-synced'));
       if (logs.length === 0) {
         App.showToast('Sync finished: no HTTP requests (see modal for reasons).', 'warning');
       } else {

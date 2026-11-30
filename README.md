@@ -136,6 +136,17 @@ Default: `admin@moh.go.ug` / `ChangeMe@2026!`
 |--------|-----------------------|------------------------|
 | GET    | /api/v1/audit-logs    | List (admin only)      |
 
+### Report Reminders
+| Method | Endpoint                          | Description            |
+|--------|-----------------------------------|------------------------|
+| GET    | /api/v1/reminders                 | Monthly reports still to send to DHIS2 for the caller's district, and whether to remind them now |
+| PUT    | /api/v1/reminders/preferences     | Save the caller's own schedule (`enabled`, `due_day`, `lead_days`, `repeat_days`) |
+| POST   | /api/v1/reminders/dismiss         | Hide the reminder until the caller's next reminder day |
+
+District biostatisticians only (`models.ReminderRoles`). Each person keeps their own schedule in
+`reminder_preferences`; there is no system-wide one. A facility's report counts as sent once DHIS2
+has accepted a sync for that month (`report_sync_logs.success`). Dates are read in `DB_TIMEZONE`.
+
 ## Client Number Format
 
 Format: `{prefix}{YYMMDD}{NNN}`

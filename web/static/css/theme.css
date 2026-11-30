@@ -360,11 +360,6 @@
 :root .login-body .input-icon { height: 52px; border-radius: var(--radius-md); }
 :root .login-body .input-icon input { font-size: 16px; }
 :root .login-submit { height: 48px; font-size: 18px; font-weight: 700; }
-/* Photo credit: required by the photograph's Creative Commons licence, in type no smaller than the footer's */
-.login-credit { align-self: flex-start; max-width: 64ch; margin: var(--space-6) 0 0; font: 400 13px/18px var(--font-sans); color: rgb(255 255 255 / .9); text-shadow: 0 1px 2px rgb(0 0 0 / .5); text-wrap: pretty; }
-.login-credit a { color: var(--white); text-decoration: underline; text-underline-offset: 2px; }
-.login-credit a:hover { text-decoration-thickness: 2px; }
-.login-credit a:focus-visible { outline: var(--focus-ring-width) solid var(--white); outline-offset: var(--focus-ring-offset); border-radius: 2px; }
 @media (max-width: 860px) {
   :root .login-card { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; row-gap: 0; max-width: 420px; }
   :root .login-head { grid-row: auto; align-items: center; margin-bottom: var(--space-6); text-align: center; }
@@ -373,7 +368,6 @@
   .login-steps { display: none; }
   :root .login-page { background-image: linear-gradient(180deg, rgb(6 30 78 / .86) 0%, rgb(6 30 78 / .72) 100%), url("../img/login-bg-960.webp"); background-position: 70% center; }
   :root .login-mark { width: 88px; height: 88px; margin-bottom: var(--space-2); }
-  .login-credit { align-self: center; text-align: center; }
 }
 
 /* ==========================================================================

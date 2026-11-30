@@ -24,20 +24,6 @@
 
   <div class="main-content">
     <main class="content-area" id="main" tabindex="-1">
-      <section class="upload-card" id="uploadCard" aria-labelledby="uploadTitle">
-        <div class="upload-icon" aria-hidden="true"><i class="ph ph-file-csv"></i></div>
-        <div class="upload-text">
-          <h2 class="upload-title m-0" id="uploadTitle">Bulk upload users</h2>
-          <div class="upload-sub">CSV columns: <span class="mono">full_name, email, password, role, facility_id</span></div>
-          <div class="upload-file d-none" id="userUploadName" aria-live="polite"></div>
-        </div>
-        <div class="upload-actions">
-          <input type="file" id="userUpload" accept=".csv,text/csv" class="sr-input">
-          <label for="userUpload" class="btn btn-outline-secondary file-label"><i class="ph ph-paperclip" aria-hidden="true"></i><span id="userUploadLabel">Choose file</span></label>
-          <button type="button" class="btn btn-primary" id="userUploadBtn" disabled><i class="ph ph-upload-simple" aria-hidden="true"></i>Upload</button>
-        </div>
-      </section>
-
       <!-- Search, filters and saved views are built by FilterKit (filters.js) -->
       <section id="filters" aria-label="Filters"></section>
 
@@ -46,12 +32,12 @@
           <h2 class="panel-title" id="usersTitle">Users <span class="count-pill" id="userCount">–</span></h2>
         </div>
         <div class="table-responsive">
-          <table class="table table-hover">
+          <table class="table table-hover users-table">
             <thead>
               <tr>
                 <th scope="col">User</th>
                 <th scope="col">Role</th>
-                <th scope="col">Facility</th>
+                <th scope="col">Works at</th>
                 <th scope="col">Status</th>
                 <th scope="col"><span class="visually-hidden">Actions</span></th>
               </tr>
@@ -65,60 +51,82 @@
         </div>
         <nav id="pager" hidden></nav>
       </section>
+
+      <!-- Adding many accounts at once is the occasional job, so it sits under the list -->
+      <section class="upload-card" id="uploadCard" aria-labelledby="uploadTitle">
+        <div class="upload-icon" aria-hidden="true"><i class="ph ph-file-csv"></i></div>
+        <div class="upload-text">
+          <h2 class="upload-title m-0" id="uploadTitle">Add many users from a CSV file</h2>
+          <div class="upload-sub">Columns: <span class="mono">full_name, email, password, role, facility_id</span></div>
+          <div class="upload-file d-none" id="userUploadName" aria-live="polite"></div>
+          <div class="upload-result d-none" id="userUploadResult" role="status"></div>
+        </div>
+        <div class="upload-actions">
+          <input type="file" id="userUpload" accept=".csv,text/csv" class="sr-input">
+          <label for="userUpload" class="btn btn-outline-secondary file-label"><i class="ph ph-paperclip" aria-hidden="true"></i><span id="userUploadLabel">Choose file</span></label>
+          <button type="button" class="btn btn-primary" id="userUploadBtn" disabled><i class="ph ph-upload-simple" aria-hidden="true"></i>Upload</button>
+        </div>
+      </section>
     </main>
   </div>
 
-  <!-- Create / Edit User Modal -->
+  <!-- Add or edit a user -->
   <div class="modal fade" id="userModal" tabindex="-1" aria-labelledby="userModalTitle" aria-hidden="true">
     <div class="modal-dialog">
       <div class="modal-content">
         <div class="modal-header">
-          <h2 class="modal-title" id="userModalTitle">Add User</h2>
+          <h2 class="modal-title" id="userModalTitle">Add user</h2>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <form id="userForm">
           <input type="hidden" id="u_id" value="">
           <div class="modal-body">
+            <p class="form-alert d-none" id="userFormError" role="alert"></p>
             <div class="mb-3">
               <label class="form-label" for="u_full_name">Full name <span class="req">*</span></label>
-              <input type="text" class="form-control" id="u_full_name" required>
+              <input type="text" class="form-control" id="u_full_name" autocomplete="off" required>
             </div>
             <div class="mb-3">
-              <label class="form-label" for="u_email">Email <span class="req">*</span></label>
-              <input type="email" class="form-control" id="u_email" required>
+              <label class="form-label" for="u_email">Email address <span class="req">*</span></label>
+              <input type="email" class="form-control" id="u_email" autocomplete="off" spellcheck="false" aria-describedby="u_email_help" required>
+              <div class="form-text" id="u_email_help">They sign in with this address.</div>
             </div>
             <div class="mb-3" id="u_password_wrap">
-              <label class="form-label" for="u_password">Password <span class="req">*</span></label>
-              <input type="password" class="form-control" id="u_password" minlength="8">
-              <div class="form-text" id="u_password_help">Leave blank when editing to keep current password</div>
+              <label class="form-label" for="u_password">Password <span class="req" id="u_password_req">*</span></label>
+              <div class="pw-field">
+                <input type="password" class="form-control" id="u_password" minlength="8" autocomplete="new-password" aria-describedby="u_password_help">
+                <button type="button" class="icon-btn" id="u_password_toggle" aria-label="Show password" aria-pressed="false"><i class="ph ph-eye" aria-hidden="true"></i></button>
+              </div>
+              <div class="form-text" id="u_password_help">At least 8 characters.</div>
             </div>
             <div class="mb-3">
               <label class="form-label" for="u_role">Role <span class="req">*</span></label>
-              <select class="form-select" id="u_role" required>
-                <option value="facility_user">Facility User</option>
-                <option value="facility_admin">Facility Admin</option>
+              <select class="form-select" id="u_role" aria-describedby="u_role_help" required>
+                <option value="facility_user">Facility user</option>
                 <option value="reviewer">Reviewer</option>
-                <option value="district_biostatistician">District Biostatistician</option>
-                <option value="superadmin">Super Admin</option>
+                <option value="facility_admin">Facility admin</option>
+                <option value="district_biostatistician">District biostatistician</option>
+                <option value="superadmin">Superadmin</option>
               </select>
+              <div class="form-text" id="u_role_help" aria-live="polite"></div>
             </div>
             <div class="mb-3 d-none" id="u_district_wrap">
               <label class="form-label" for="u_district">District <span class="req">*</span></label>
-              <select class="form-select" id="u_district">
+              <select class="form-select" id="u_district" aria-describedby="u_district_help">
                 <option value="">Select district…</option>
               </select>
-              <div class="form-text">Districts come from facilities in the system. District biostatisticians are not linked to a single facility.</div>
+              <div class="form-text" id="u_district_help">A district biostatistician covers every facility in the district, so no single facility is chosen.</div>
             </div>
-            <div class="mb-3" id="u_facility_wrap">
-              <label class="form-label" for="u_facility_id">Facility</label>
+            <div id="u_facility_wrap">
+              <label class="form-label" for="u_facility_id">Facility <span class="req" id="u_facility_req">*</span></label>
               <select class="form-select" id="u_facility_id">
-                <option value="">No facility (Super Admin only)</option>
+                <option value="">Select facility…</option>
               </select>
             </div>
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-            <button type="submit" class="btn btn-primary" id="userSubmitBtn">Create User</button>
+            <button type="submit" class="btn btn-primary" id="userSubmitBtn">Create user</button>
           </div>
         </form>
       </div>
@@ -127,20 +135,26 @@
 
   <script>window.APP_BASE = '{{.BasePath}}';</script>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="{{.BasePath}}/static/js/app.js?v=20261129.3"></script>
-  <script src="{{.BasePath}}/static/js/filters.js?v=20261129.1"></script>
+  <script src="{{.BasePath}}/static/js/app.js?v=20261130.2"></script>
+  <script src="{{.BasePath}}/static/js/reminders.js?v=20261130.1"></script>
+  <script src="{{.BasePath}}/static/js/filters.js?v=20261130.2"></script>
   <script>
     document.addEventListener('DOMContentLoaded', async () => {
       if (!App.requireAuth()) return;
       App.initSidebar();
 
+      const $ = (id) => document.getElementById(id);
       const esc = (v) => App.escapeHtml(v);
-      const myRole = App.user && App.user.role;
+      const me = App.user || {};
+      const myRole = me.role;
       const multiFacility = ['superadmin', 'district_biostatistician'].includes(myRole);
       const ROLES = ['facility_user', 'facility_admin', 'reviewer', 'district_biostatistician', 'superadmin'];
+      const FACILITY_ROLES = ['facility_user', 'reviewer', 'facility_admin'];
       let loadSeq = 0;
+      /** The users on screen, by id, so "Edit" opens at once with what the row already shows. */
+      let shown = new Map();
 
-      const kit = FilterKit.mount(document.getElementById('filters'), {
+      const kit = FilterKit.mount($('filters'), {
         id: 'users',
         search: { placeholder: 'Search name or email', label: 'Search users', param: 'search' },
         noun: ['user', 'users'],
@@ -149,13 +163,17 @@
           { key: 'status', type: 'choice', place: 'bar', label: 'Status', anyLabel: 'All',
             options: [{ value: 'active', label: 'Active', keywords: 'enabled' }, { value: 'inactive', label: 'Inactive', keywords: 'deactivated disabled' }] },
           { key: 'role', type: 'multi', label: 'Role', options: ROLES.map(r => [r, App.roleLabel(r)]) },
-          { key: 'facility', type: 'select', label: 'Facility', param: 'facility_id', anyLabel: 'All facilities', missingLabel: 'Selected facility', hidden: !multiFacility },
+          { key: 'facility', type: 'select', label: 'Facility', param: 'facility_id', anyLabel: 'All facilities', missingLabel: 'Selected facility', hidden: !multiFacility,
+            noun: ['facility', 'facilities'], icon: 'ph-hospital', load: () => App.facilities.options() },
           { key: 'sort', type: 'select', label: 'Sort by', chip: 'Sort', isSort: true, anyLabel: 'Newest account first', options: [['name', 'Name, A to Z'], ['role', 'Role']] },
         ],
         count: async (params) => { params.set('per_page', '1'); return (await App.api('GET', '/users?' + params)).meta.total; },
         onChange: () => loadUsers(),
       });
+      // A facility filter restored from the link needs the list so its chip can show the name
+      if (kit.state.facility) kit.ensureOptions('facility');
 
+      /* ---------- The list ---------- */
       function stateRow(icon, title, text, isError, action) {
         return `<tr><td colspan="5" class="state-cell"><div class="state-block${isError ? ' is-error' : ''}"${isError ? ' role="alert"' : ''}>
           <div class="state-icon" aria-hidden="true"><i class="ph ${icon}"></i></div>
@@ -165,35 +183,57 @@
         </div></td></tr>`;
       }
 
+      /** One of five avatar tints, the same for a person wherever and however the list is sorted. */
+      function tint(id) {
+        let n = 0;
+        for (const ch of String(id)) n = (n * 31 + ch.charCodeAt(0)) % 997;
+        return n % 5;
+      }
+
+      /** Where an account works: a facility, a district, or everywhere. */
+      function scope(u) {
+        if (u.role === 'district_biostatistician' && u.district) return { main: `${u.district} District`, sub: 'Every facility in the district' };
+        if (u.facility) return { main: u.facility.name, sub: [u.facility.code, u.facility.district].filter(Boolean).join(' · ') };
+        if (u.role === 'superadmin') return { main: 'All facilities', sub: '' };
+        return { main: 'No facility set', sub: 'Edit the account to choose one', warn: true };
+      }
+
       function renderUsers(users) {
-        const tbody = document.getElementById('usersBody');
+        const tbody = $('usersBody');
+        shown = new Map(users.map(u => [u.id, u]));
         if (users.length === 0) {
           tbody.innerHTML = kit.hasFilters()
             ? stateRow('ph-magnifying-glass', 'No matching users', kit.state.q ? `Nothing matches “${esc(kit.state.q)}”. Try a different name or email.` : 'No user matches these filters.',
               false, '<button type="button" class="btn btn-sm btn-outline-secondary mt-2" data-empty="clear">Clear filters</button>')
-            : stateRow('ph-users', 'No users yet', 'Add a user or upload a CSV to get started.');
+            : stateRow('ph-users', 'No users yet', 'Add a user, or add many at once from a CSV file below.');
           return;
         }
-        tbody.innerHTML = users.map((u, i) => {
+        tbody.innerHTML = users.map((u) => {
+          // `name` is what the row is called in labels; an account without one says so instead of repeating the email
           const name = u.full_name || u.email;
-          const facility = u.facility ? u.facility.name : (u.district ? 'District: ' + u.district : '—');
+          const shownName = u.full_name || 'Name not recorded';
+          const s = scope(u);
           const id = esc(u.id);
+          const isMe = u.id === me.id;
           return `
-            <tr>
-              <td>
+            <tr class="${u.is_active ? '' : 'is-inactive'}">
+              <td class="u-who">
                 <div class="user-cell">
-                  <div class="avatar av-${i % 5}" aria-hidden="true">${esc(App.initials(name))}</div>
-                  <div class="user-text"><strong title="${esc(name)}">${esc(name)}</strong><span title="${esc(u.email)}">${esc(u.email)}</span></div>
+                  <div class="avatar av-${tint(u.id)}" aria-hidden="true">${esc(App.initials(name))}</div>
+                  <div class="user-text">
+                    <div class="user-line"><strong title="${esc(shownName)}">${esc(shownName)}</strong>${isMe ? '<small class="you-tag">You</small>' : ''}</div>
+                    <span title="${esc(u.email)}">${esc(u.email)}</span>
+                  </div>
                 </div>
               </td>
-              <td><span class="role-pill role-${esc(u.role)}">${esc(App.roleLabel(u.role))}</span></td>
-              <td><div class="facility-cell" title="${esc(facility)}">${esc(facility)}</div></td>
-              <td>${u.is_active ? '<span class="status-dot is-active">Active</span>' : '<span class="status-dot is-inactive">Inactive</span>'}</td>
-              <td>
+              <td class="u-role"><span class="role-pill role-${esc(u.role)}" title="${esc((App.ROLE_INFO[u.role] || {}).summary || '')}">${esc(App.roleLabel(u.role))}</span></td>
+              <td class="u-scope"><div class="scope-cell${s.warn ? ' is-warn' : ''}"><span class="scope-main" title="${esc(s.main)}">${esc(s.main)}</span>${s.sub ? `<span class="scope-sub">${esc(s.sub)}</span>` : ''}</div></td>
+              <td class="u-status">${u.is_active ? '<span class="status-dot is-active">Active</span>' : '<span class="status-dot is-inactive">Inactive</span>'}</td>
+              <td class="u-actions">
                 ${u.is_active ? `<div class="row-actions">
-                  <button type="button" class="btn btn-sm btn-outline-primary" onclick="editUser('${id}')" aria-label="Edit ${esc(name)}"><i class="ph ph-pencil-simple" aria-hidden="true"></i>Edit</button>
-                  <button type="button" class="btn btn-sm btn-outline-danger" onclick="deactivateUser('${id}')" aria-label="Deactivate ${esc(name)}">Deactivate</button>
-                </div>` : ''}
+                  <button type="button" class="btn btn-sm btn-outline-primary" data-edit="${id}" aria-label="Edit ${esc(name)}"><i class="ph ph-pencil-simple" aria-hidden="true"></i>Edit</button>
+                  ${isMe ? '' : `<button type="button" class="btn btn-sm btn-outline-danger" data-deactivate="${id}" aria-label="Deactivate ${esc(name)}">Deactivate</button>`}
+                </div>` : '<span class="scope-sub">Cannot sign in</span>'}
               </td>
             </tr>`;
         }).join('');
@@ -201,7 +241,7 @@
 
       async function loadUsers() {
         const seq = ++loadSeq;
-        const tbody = document.getElementById('usersBody');
+        const tbody = $('usersBody');
         tbody.setAttribute('aria-busy', 'true');
         try {
           const params = kit.params();
@@ -212,14 +252,14 @@
           const users = data.data || [];
           const meta = data.meta || { total: users.length, page: 1, per_page: Number(kit.state.per), total_pages: 1 };
           if (kit.pageOutOfRange(users, meta)) return;
-          document.getElementById('userCount').textContent = (meta.total || 0).toLocaleString();
+          $('userCount').textContent = (meta.total || 0).toLocaleString();
           kit.setTotal(meta.total || 0);
           renderUsers(users);
-          kit.renderPager(document.getElementById('pager'), meta);
+          kit.renderPager($('pager'), meta);
         } catch (e) {
           if (seq !== loadSeq) return;
-          document.getElementById('userCount').textContent = '–';
-          document.getElementById('pager').hidden = true;
+          $('userCount').textContent = '–';
+          $('pager').hidden = true;
           tbody.innerHTML = stateRow('ph-warning', 'Couldn’t load users', 'Check your connection, then try again.', true,
             '<button type="button" class="btn btn-sm btn-outline-secondary mt-2" data-empty="retry">Try again</button>');
         } finally {
@@ -227,231 +267,242 @@
         }
       }
 
-      document.getElementById('usersBody').addEventListener('click', (e) => {
+      $('usersBody').addEventListener('click', (e) => {
         const act = e.target.closest('[data-empty]')?.dataset.empty;
         if (act === 'clear') kit.clear();
         if (act === 'retry') loadUsers();
+        const edit = e.target.closest('[data-edit]');
+        if (edit) openEdit(edit.dataset.edit);
+        const off = e.target.closest('[data-deactivate]');
+        if (off) deactivate(off.dataset.deactivate);
       });
 
-      let facilitiesList = [];
-      async function loadFacilitiesDropdown() {
-        try {
-          const data = await App.api('GET', '/facilities?per_page=500');
-          facilitiesList = data.data || [];
-          const sel = document.getElementById('u_facility_id');
-          sel.innerHTML = '<option value="">No facility (Super Admin only)</option>';
-          facilitiesList.forEach(f => {
-            const opt = document.createElement('option');
-            opt.value = f.id;
-            opt.textContent = `${f.name} (${f.code})`;
-            sel.appendChild(opt);
-          });
-          kit.setOptions('facility', facilitiesList.map(f => ({ value: f.id, label: `${f.name} (${f.code})`, keywords: f.district || '' })));
-        } catch (e) {}
+      loadUsers();
+
+      /* ---------- Add or edit ---------- */
+      const modalEl = $('userModal');
+      const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+      const form = $('userForm');
+      const roleSel = $('u_role');
+      const facSel = $('u_facility_id');
+      const distSel = $('u_district');
+      const submitBtn = $('userSubmitBtn');
+
+      // Facility and district lists come from the server: each box shows that it is loading,
+      // filters as you type, and offers "Try again" if the list cannot be fetched.
+      const facPicker = Picker.for(facSel, { noun: ['facility', 'facilities'], icon: 'ph-hospital' });
+      const distPicker = Picker.for(distSel, { noun: ['district', 'districts'], icon: 'ph-map-pin' });
+      function loadLists() {
+        if (!facPicker.loaded && facPicker.state !== 'loading') facPicker.load(() => App.facilities.options());
+        // The district list is a superadmin endpoint; only a superadmin can create a district biostatistician.
+        if (myRole === 'superadmin' && !distPicker.loaded && distPicker.state !== 'loading') {
+          distPicker.load(async () => ((await App.api('GET', '/facilities/districts')).data || []).map(d => ({ value: d, label: d })));
+        }
+      }
+      modalEl.addEventListener('show.bs.modal', loadLists);
+      modalEl.addEventListener('shown.bs.modal', () => $('u_full_name').focus());
+
+      // A creator only sees the roles they are allowed to give
+      const hideRoles = myRole === 'facility_admin' ? ['superadmin', 'facility_admin', 'district_biostatistician']
+        : myRole === 'district_biostatistician' ? ['superadmin', 'district_biostatistician'] : [];
+      hideRoles.forEach(val => [...roleSel.options].find(o => o.value === val)?.remove());
+
+      /** Keep one option for a value the loaded list may not (yet) hold, then select it. */
+      function selectValue(sel, value, label) {
+        if (value && ![...sel.options].some(o => o.value === value)) sel.add(new Option(label || value, value));
+        sel.value = value || '';
+        sel._picker.sync();
       }
 
-      let districtsList = [];
-      async function loadDistrictsDropdown() {
-        if (!App.user || App.user.role !== 'superadmin') return;
-        try {
-          const data = await App.api('GET', '/facilities/districts');
-          districtsList = data.data || [];
-          const sel = document.getElementById('u_district');
-          const prev = sel.value;
-          sel.innerHTML = '<option value="">Select district…</option>';
-          districtsList.forEach((d) => {
-            const opt = document.createElement('option');
-            opt.value = d;
-            opt.textContent = d;
-            sel.appendChild(opt);
-          });
-          if (prev && Array.from(sel.options).some((o) => o.value === prev)) {
-            sel.value = prev;
-          }
-        } catch (e) {
-          const sel = document.getElementById('u_district');
-          sel.innerHTML = '<option value="">Select district…</option>';
+      function syncRoleFields() {
+        const role = roleSel.value;
+        const isDistrict = role === 'district_biostatistician';
+        const needsFacility = FACILITY_ROLES.includes(role);
+        $('u_role_help').textContent = (App.ROLE_INFO[role] || {}).summary || '';
+        $('u_district_wrap').classList.toggle('d-none', !isDistrict);
+        $('u_facility_wrap').classList.toggle('d-none', isDistrict);
+        $('u_facility_req').hidden = !needsFacility;
+        facSel.options[0].textContent = needsFacility ? 'Select facility…' : 'No facility: works across all facilities';
+        // A facility admin can only add people to their own facility
+        if (myRole === 'facility_admin' && me.facility_id) {
+          selectValue(facSel, me.facility_id, me.facility ? `${me.facility.name} (${me.facility.code})` : 'Your facility');
+          facSel.disabled = true;
+        }
+        if (isDistrict) selectValue(facSel, '');
+        else selectValue(distSel, '');
+        distPicker.setRequired(isDistrict);
+        facPicker.setRequired(needsFacility && !isDistrict);
+      }
+      roleSel.addEventListener('change', syncRoleFields);
+
+      function clearErrors() {
+        $('userFormError').classList.add('d-none');
+        form.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
+        form.querySelectorAll('[data-invalid]').forEach(el => el.removeAttribute('data-invalid'));
+        form.querySelectorAll('.invalid-feedback').forEach(el => el.remove());
+      }
+      /** Put a server message under the field it is about. Returns false when there is no such field. */
+      function fieldError(field, message) {
+        const el = $('u_' + field);
+        if (!el) return false;
+        const host = el._picker ? el._picker.root : (el.closest('.pw-field') || el);
+        el.classList.add('is-invalid');
+        if (el._picker) el._picker.control.setAttribute('data-invalid', '');
+        const fb = document.createElement('div');
+        fb.className = 'invalid-feedback d-block';
+        fb.textContent = message;
+        host.after(fb);
+        return true;
+      }
+      function formError(message) {
+        const box = $('userFormError');
+        box.textContent = message;
+        box.classList.remove('d-none');
+      }
+
+      function prepare(u) {
+        const editing = !!u;
+        form.reset();
+        clearErrors();
+        $('userModalTitle').textContent = editing ? 'Edit user' : 'Add user';
+        submitBtn.textContent = editing ? 'Save changes' : 'Create user';
+        $('u_id').value = editing ? u.id : '';
+        $('u_full_name').value = editing ? (u.full_name || '') : '';
+        $('u_email').value = editing ? (u.email || '') : '';
+        $('u_password').required = !editing;
+        $('u_password_req').hidden = editing;
+        $('u_password_help').textContent = editing ? 'Leave blank to keep the current password. A new one needs at least 8 characters.' : 'At least 8 characters.';
+        setPasswordShown(false);
+        const role = editing ? u.role : roleSel.options[0].value;
+        // An account whose role this editor may not assign still shows its real role
+        if (![...roleSel.options].some(o => o.value === role)) roleSel.add(new Option(App.roleLabel(role), role));
+        roleSel.value = role;
+        facSel.disabled = false;
+        syncRoleFields();
+        if (editing) {
+          if (u.role === 'district_biostatistician') selectValue(distSel, (u.district || '').trim());
+          else if (u.facility_id) selectValue(facSel, u.facility_id, u.facility ? `${u.facility.name} (${u.facility.code})` : 'Current facility');
         }
       }
 
-      await loadFacilitiesDropdown();
-      await loadDistrictsDropdown();
-      await loadUsers();
+      document.querySelector('[data-bs-target="#userModal"]').addEventListener('click', () => prepare(null));
 
-      function syncUserRoleFields() {
-        const role = document.getElementById('u_role').value;
-        const distWrap = document.getElementById('u_district_wrap');
-        const facWrap = document.getElementById('u_facility_wrap');
-        if (role === 'district_biostatistician') {
-          distWrap.classList.remove('d-none');
-          facWrap.classList.add('d-none');
-        } else {
-          distWrap.classList.add('d-none');
-          facWrap.classList.remove('d-none');
-        }
-      }
-      document.getElementById('u_role').addEventListener('change', syncUserRoleFields);
-
-      // Facility admin: hide higher roles in dropdown
-      const currentRole = App.user && App.user.role;
-      if (currentRole === 'facility_admin') {
-        const roleSelect = document.getElementById('u_role');
-        ['superadmin', 'facility_admin', 'district_biostatistician'].forEach(val => {
-          const opt = Array.from(roleSelect.options).find(o => o.value === val);
-          if (opt) roleSelect.removeChild(opt);
-        });
-      }
-      if (currentRole === 'district_biostatistician') {
-        const roleSelect = document.getElementById('u_role');
-        ['superadmin', 'district_biostatistician'].forEach(val => {
-          const opt = Array.from(roleSelect.options).find(o => o.value === val);
-          if (opt) roleSelect.removeChild(opt);
-        });
+      function openEdit(id) {
+        const u = shown.get(id);
+        if (!u) return;
+        prepare(u);
+        modal.show();
       }
 
-      function openAddUser() {
-        document.getElementById('userModalTitle').textContent = 'Add User';
-        document.getElementById('userSubmitBtn').textContent = 'Create User';
-        document.getElementById('u_id').value = '';
-        document.getElementById('userForm').reset();
-        document.getElementById('u_password').required = true;
-        document.getElementById('u_password_help').classList.add('d-none');
-        document.getElementById('u_district').value = '';
-        syncUserRoleFields();
-        loadFacilitiesDropdown();
-        loadDistrictsDropdown();
+      function setPasswordShown(show) {
+        const pwd = $('u_password'), btn = $('u_password_toggle');
+        pwd.type = show ? 'text' : 'password';
+        btn.setAttribute('aria-pressed', String(show));
+        btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+        btn.innerHTML = `<i class="ph ${show ? 'ph-eye-slash' : 'ph-eye'}" aria-hidden="true"></i>`;
       }
+      $('u_password_toggle').addEventListener('click', () => setPasswordShown($('u_password').type === 'password'));
 
-      window.editUser = async (id) => {
-        try {
-          const data = await App.api('GET', '/users/' + id);
-          const u = data.data;
-          document.getElementById('userModalTitle').textContent = 'Edit User';
-          document.getElementById('userSubmitBtn').textContent = 'Save';
-          document.getElementById('u_id').value = u.id;
-          document.getElementById('u_full_name').value = u.full_name || '';
-          document.getElementById('u_email').value = u.email || '';
-          document.getElementById('u_password').value = '';
-          document.getElementById('u_password').required = false;
-          document.getElementById('u_password_help').classList.remove('d-none');
-        document.getElementById('u_role').value = u.role || 'facility_user';
-        syncUserRoleFields();
-        await loadDistrictsDropdown();
-        const distSel = document.getElementById('u_district');
-        const dist = (u.district || '').trim();
-        if (dist && !Array.from(distSel.options).some((o) => o.value === dist)) {
-          const opt = document.createElement('option');
-          opt.value = dist;
-          opt.textContent = dist + ' (current)';
-          distSel.appendChild(opt);
-        }
-        distSel.value = dist || '';
-        const sel = document.getElementById('u_facility_id');
-          sel.innerHTML = '<option value="">No facility (Super Admin only)</option>';
-          const currentInList = facilitiesList.some(f => f.id === u.facility_id);
-          if (u.facility_id && u.facility && !currentInList) {
-            sel.innerHTML += `<option value="${u.facility_id}" selected>${u.facility.name} (current)</option>`;
-          }
-          facilitiesList.forEach(f => {
-            sel.innerHTML += `<option value="${f.id}" ${u.facility_id === f.id ? 'selected' : ''}>${f.name} (${f.code})</option>`;
-          });
-          if (u.facility_id && !sel.value) sel.value = u.facility_id;
-          new bootstrap.Modal(document.getElementById('userModal')).show();
-        } catch (err) {
-          App.showToast(err.message || 'Failed to load user', 'error');
-        }
-      };
-
-      document.getElementById('userForm').addEventListener('submit', async (e) => {
+      form.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const id = document.getElementById('u_id').value;
-        const facilityVal = document.getElementById('u_facility_id').value;
-        const roleVal = document.getElementById('u_role').value;
+        clearErrors();
+        const id = $('u_id').value;
+        const role = roleSel.value;
         const body = {
-          full_name: document.getElementById('u_full_name').value.trim(),
-          email: document.getElementById('u_email').value.trim(),
-          role: roleVal,
-          facility_id: facilityVal || null,
+          full_name: $('u_full_name').value.trim(),
+          email: $('u_email').value.trim(),
+          role,
+          facility_id: facSel.value || null,
           district: '',
         };
-        if (roleVal === 'district_biostatistician') {
-          body.district = document.getElementById('u_district').value.trim();
+        if (role === 'district_biostatistician') {
+          body.district = distSel.value.trim();
           body.facility_id = null;
-          if (!body.district) {
-            App.showToast('District is required for district biostatistician', 'error');
-            return;
-          }
         }
-        const pwd = document.getElementById('u_password').value;
+        const pwd = $('u_password').value;
         if (pwd) body.password = pwd;
+
+        const label = submitBtn.textContent;
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = `<span class="spinner-border spinner-border-sm" aria-hidden="true"></span>${id ? 'Saving…' : 'Creating…'}`;
         try {
-          if (id) {
-            await App.api('PUT', '/users/' + id, body);
-            App.showToast('User updated');
-          } else {
-            if (!pwd || pwd.length < 8) {
-              App.showToast('Password must be at least 8 characters', 'error');
-              return;
-            }
-            body.password = pwd;
-            await App.api('POST', '/users', body);
-            App.showToast('User created');
-          }
-          bootstrap.Modal.getInstance(document.getElementById('userModal')).hide();
-          document.getElementById('userForm').reset();
+          if (id) await App.api('PUT', '/users/' + id, body);
+          else await App.api('POST', '/users', body);
+          modal.hide();
+          App.showToast(id ? `${esc(body.full_name)} was updated.` : `${esc(body.full_name)} can now sign in with ${esc(body.email)}.`);
           await loadUsers();
         } catch (err) {
-          App.showToast(err.message || (id ? 'Failed to update user' : 'Failed to create user'), 'error');
+          // Each message goes under its field; anything else is shown at the top of the form
+          const rest = (err.errors || []).filter(x => !fieldError(x.field, x.message)).map(x => x.message);
+          if (!(err.errors || []).length || rest.length) {
+            formError(rest.join(' ') || err.message || (id ? 'The changes couldn’t be saved. Check your connection and try again.' : 'The account couldn’t be created. Check your connection and try again.'));
+          }
+          form.querySelector('.is-invalid, [data-invalid] input')?.focus();
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = label;
         }
       });
 
-      document.querySelector('[data-bs-target="#userModal"]').addEventListener('click', openAddUser);
-
-      window.deactivateUser = async (id) => {
-        if (!confirm('Deactivate this user?')) return;
+      async function deactivate(id) {
+        const u = shown.get(id);
+        if (!u) return;
+        const name = u.full_name || u.email;
+        const ok = await App.confirm({
+          title: `Deactivate ${name}?`,
+          body: 'They will no longer be able to sign in. Entries they recorded stay in the register.',
+          confirm: 'Deactivate',
+          danger: true,
+        });
+        if (!ok) return;
         try {
           await App.api('PATCH', `/users/${id}/deactivate`);
-          App.showToast('User deactivated');
+          App.showToast(`${esc(name)} can no longer sign in.`);
           await loadUsers();
         } catch (err) {
-          App.showToast(err.message || 'Failed', 'error');
+          App.showToast(esc(err.message || 'The account couldn’t be deactivated. Try again.'), 'error');
         }
-      };
+      }
 
-      // Bulk upload users (CSV)
-      const uploadInput = document.getElementById('userUpload');
-      const uploadBtn = document.getElementById('userUploadBtn');
+      /* ---------- Many users from a CSV file ---------- */
+      const uploadInput = $('userUpload');
+      const uploadBtn = $('userUploadBtn');
       function syncUploadState() {
         const file = uploadInput.files && uploadInput.files[0];
-        const nameEl = document.getElementById('userUploadName');
+        const nameEl = $('userUploadName');
         uploadBtn.disabled = !file;
-        document.getElementById('uploadCard').classList.toggle('has-file', !!file);
-        document.getElementById('userUploadLabel').textContent = file ? 'Change file' : 'Choose file';
+        $('uploadCard').classList.toggle('has-file', !!file);
+        $('userUploadLabel').textContent = file ? 'Change file' : 'Choose file';
         nameEl.classList.toggle('d-none', !file);
         nameEl.textContent = file ? `Selected: ${file.name}` : '';
       }
-      uploadInput.addEventListener('change', syncUploadState);
+      function uploadResult(text, kind) {
+        const el = $('userUploadResult');
+        el.className = 'upload-result' + (kind ? ' is-' + kind : '') + (text ? '' : ' d-none');
+        el.textContent = text;
+      }
+      uploadInput.addEventListener('change', () => { uploadResult(''); syncUploadState(); });
 
-      document.getElementById('userUploadBtn').addEventListener('click', async () => {
-        const input = document.getElementById('userUpload');
-        if (!input.files || input.files.length === 0) {
-          App.showToast('Please choose a CSV file first', 'warning');
-          return;
-        }
-        const file = input.files[0];
+      uploadBtn.addEventListener('click', async () => {
+        const file = uploadInput.files && uploadInput.files[0];
+        if (!file) return;
         const formData = new FormData();
         formData.append('file', file);
         uploadBtn.disabled = true;
         uploadBtn.innerHTML = '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span>Uploading…';
         try {
           const res = await App.apiForm('POST', '/users/import', formData);
-          const summary = res.data || res;
-          App.showToast(`Imported ${summary.imported || 0} users${summary.failed && summary.failed > 0 ? ', some rows failed' : ''}`);
-          input.value = '';
-          syncUploadState();
+          const sum = res.data || res;
+          const added = sum.imported || 0, skipped = sum.failed || 0;
+          const people = (n) => `${n.toLocaleString()} ${n === 1 ? 'user' : 'users'}`;
+          // The result stays on the page: a toast would be gone before the skipped rows could be checked
+          uploadResult(skipped
+            ? `${people(added)} added from ${file.name}. ${skipped.toLocaleString()} ${skipped === 1 ? 'row was' : 'rows were'} skipped: check each has a new email address, a password of 8 or more characters, a valid role and its facility_id, then upload those rows again.`
+            : `${people(added)} added from ${file.name}.`, skipped ? 'warn' : 'ok');
+          uploadInput.value = '';
           await loadUsers();
         } catch (err) {
-          App.showToast(err.message || 'Failed to import users', 'error');
+          uploadResult(err.message || 'The file couldn’t be uploaded. Check your connection and try again.', 'error');
         } finally {
           uploadBtn.innerHTML = '<i class="ph ph-upload-simple" aria-hidden="true"></i>Upload';
           syncUploadState();

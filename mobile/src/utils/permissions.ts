@@ -25,10 +25,22 @@ export function canViewAuditLogs(role: Role): boolean {
   return [...ADMIN_ROLES, 'district_biostatistician'].includes(role);
 }
 
+/** Mirrors the roles allowed on POST /reports/family-planning/sync. Sending is done in the web app. */
+export function canSendReports(role: Role): boolean {
+  return DISTRICT_ADMIN_ROLES.includes(role);
+}
+
 export function isAdmin(role: Role): boolean {
   return ADMIN_ROLES.includes(role);
 }
 
 export function isSuperAdmin(role: Role): boolean {
   return role === 'superadmin';
+}
+
+/** Mirrors models.ReminderRoles on the server: the people who send monthly reports on to DHIS2. */
+const REMINDER_ROLES: Role[] = ['district_biostatistician'];
+
+export function receivesReportReminders(role: Role): boolean {
+  return REMINDER_ROLES.includes(role);
 }

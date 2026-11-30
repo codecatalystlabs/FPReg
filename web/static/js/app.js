@@ -143,10 +143,10 @@ const App = {
     const id = 'toast-' + Date.now();
     const html = `
       <div id="${id}" class="toast align-items-center text-white ${colors[type] || colors.success} border-0"
-           role="alert" data-bs-autohide="true" data-bs-delay="4000">
+           role="${type === 'error' ? 'alert' : 'status'}" data-bs-autohide="true" data-bs-delay="${type === 'error' || type === 'warning' ? 9000 : 4000}">
         <div class="d-flex">
           <div class="toast-body">${message}</div>
-          <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+          <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Dismiss"></button>
         </div>
       </div>`;
     container.insertAdjacentHTML('beforeend', html);
@@ -374,6 +374,10 @@ const Shell = {
     this.loadTodayBadge();
     const user = document.getElementById('sbUser');
     if (user && App.user) user.dataset.sbTip = (App.user.full_name || App.user.email) + ' · ' + App.roleLabel(App.user.role);
+    // Report reminders (reminders.js) for the roles that send reports on to DHIS2.
+    if (typeof Reminders !== 'undefined') Reminders.init();
+    // First visit to the dashboard on this browser: the welcome tour, once.
+    App.tour.maybeStart();
   },
 
   /* ---- Header search: a visible way into the command palette ---------- */
@@ -490,7 +494,7 @@ const Shell = {
     const btn = document.getElementById('sbUser');
     const menu = document.getElementById('sbUserMenu');
     if (!btn || !menu) return;
-    const items = () => [...menu.querySelectorAll('[role="menuitem"]')];
+    const items = () => [...menu.querySelectorAll('[role="menuitem"]')].filter(el => !el.hidden);
     const close = (focus = true) => {
       if (menu.hidden) return;
       menu.hidden = true;
@@ -528,6 +532,8 @@ const Shell = {
       close(false);
       if (act === 'palette') Palette.open();
       else if (act === 'shortcuts') Palette.open('', { shortcuts: true });
+      else if (act === 'reminders') Reminders.open();
+      else if (act === 'tour') App.tour.start({ returnFocus: btn });
       else if (act === 'logout') App.logout();
     });
     document.addEventListener('pointerdown', (e) => {
@@ -651,8 +657,13 @@ const Palette = {
     });
     const canEnter = !App.user || App.user.role !== 'reviewer';
     if (canEnter) out.push({ group: 'Actions', title: 'Record a new registration', icon: 'ph-plus', href: `${APP_BASE}/register`, keywords: 'new entry add client' });
+    if (typeof Reminders !== 'undefined' && Reminders.ready) {
+      out.push({ group: 'Actions', title: 'Report reminders', icon: 'ph-bell', run: () => Reminders.open(), keywords: 'notifications unsent dhis2 monthly report due overdue' });
+      out.push({ group: 'Actions', title: 'Reminder settings', icon: 'ph-gear-six', run: () => Reminders.open('settings'), keywords: 'notifications schedule due day repeat turn off' });
+    }
     out.push({ group: 'Actions', title: 'Show today’s submissions', icon: 'ph-calendar-check', href: `${APP_BASE}/submissions?preset=today`, keywords: 'today filter' });
     if (Shell.desktop.matches) out.push({ group: 'Actions', title: document.documentElement.classList.contains('sb-rail') ? 'Expand sidebar' : 'Collapse sidebar', icon: 'ph-sidebar-simple', run: () => Shell.setRail(!document.documentElement.classList.contains('sb-rail')), meta: '[' });
+    out.push({ group: 'Actions', title: 'Take the welcome tour', icon: 'ph-signpost', run: () => App.tour.start(), keywords: 'onboarding introduction help getting started walkthrough' });
     out.push({ group: 'Actions', title: 'Keyboard shortcuts', icon: 'ph-keyboard', run: () => this.open('', { shortcuts: true }), keep: true, meta: '?' });
     out.push({ group: 'Actions', title: 'Sign out', icon: 'ph-sign-out', run: () => App.logout() });
     return out;
@@ -773,5 +784,434 @@ const Palette = {
     if (!it) return;
     if (it.run) { if (!it.keep) this.el.close(); it.run(); return; }
     if (it.href) { this.el.close(); window.location.href = it.href; }
+  },
+};
+
+/* ==========================================================================
+   Picker — the one way to fill a <select> from the server.
+
+   Long, server-loaded lists (facilities, districts, users) get a type-to-filter
+   box that always says what state it is in: loading, loaded, nothing to choose,
+   or failed with a way to try again. The <select> stays in the page as the
+   source of truth, so existing code keeps reading and setting `select.value`
+   and listening for `change`.
+
+     const p = Picker.for(select, { noun: ['facility', 'facilities'], icon: 'ph-hospital' });
+     p.load(async () => (await App.facilities.all()).map(App.facilities.option));
+
+   The loader returns [{ value, label, keywords?, meta? }], or fills the
+   <select> itself and returns nothing. Call p.sync() after setting
+   `select.value` from code.
+   ========================================================================== */
+class PickerControl {
+  constructor(select, opts) {
+    this.select = select;
+    this.opts = { noun: ['option', 'options'], icon: 'ph-magnifying-glass', limit: 60, ...opts };
+    this.id = 'fpc' + (++PickerControl.seq);
+    this.state = 'ready';
+    this.active = -1;
+    this.shown = [];
+    this.seq = 0;
+    this.build();
+    this.bind();
+    this.sync();
+  }
+
+  get one() { return this.opts.noun[0]; }
+  get many() { return this.opts.noun[1]; }
+
+  build() {
+    const select = this.select;
+    // FilterKit wraps its selects in .fp-control with a caret; plain forms use a bare .form-select.
+    this.shell = select.closest('.fp-control') || select;
+    const root = document.createElement('div');
+    root.className = 'fp-combo';
+    root.innerHTML = `
+      <div class="fp-control fp-combo__control">
+        <i class="ph ${App.escapeHtml(this.opts.icon)} fp-icon fp-combo__lead" aria-hidden="true"></i>
+        <input class="fp-control__input fp-combo__input" id="${this.id}-input" type="text" role="combobox" autocomplete="off" spellcheck="false"
+          aria-autocomplete="list" aria-expanded="false" aria-controls="${this.id}-list">
+        <button type="button" class="fp-combo__clear" aria-label="Clear ${App.escapeHtml(this.one)}" hidden><i class="ph ph-x fp-icon" aria-hidden="true"></i></button>
+        <span class="fp-combo__state" aria-hidden="true"></span>
+      </div>
+      <div class="fp-combo__pop" hidden>
+        <div class="fp-combo__list" id="${this.id}-list" role="listbox"></div>
+        <p class="fp-combo__foot" hidden></p>
+      </div>
+      <p class="fp-combo__msg" hidden></p>
+      <span class="sr-only" role="status" aria-live="polite"></span>`;
+    this.shell.after(root);
+    this.shell.hidden = true;
+    this.root = root;
+    this.control = root.querySelector('.fp-combo__control');
+    this.input = root.querySelector('.fp-combo__input');
+    this.clearBtn = root.querySelector('.fp-combo__clear');
+    this.stateEl = root.querySelector('.fp-combo__state');
+    this.pop = root.querySelector('.fp-combo__pop');
+    this.list = root.querySelector('.fp-combo__list');
+    this.foot = root.querySelector('.fp-combo__foot');
+    this.msg = root.querySelector('.fp-combo__msg');
+    this.live = root.querySelector('[role="status"]');
+
+    // The visible box takes over the select's label and description.
+    const label = select.id && document.querySelector(`label[for="${CSS.escape(select.id)}"]`);
+    if (label) label.htmlFor = this.input.id;
+    else if (this.opts.labelledby) this.input.setAttribute('aria-labelledby', this.opts.labelledby);
+    else this.input.setAttribute('aria-label', select.getAttribute('aria-label') || this.one);
+    this.list.setAttribute('aria-label', this.many);
+    const described = select.getAttribute('aria-describedby');
+    this.msg.id = this.id + '-msg';
+    this.input.setAttribute('aria-describedby', [described, this.msg.id].filter(Boolean).join(' '));
+  }
+
+  bind() {
+    const { input, select } = this;
+    this.control.addEventListener('mousedown', (e) => {
+      if (e.target.closest('.fp-combo__clear') || input.disabled) return;
+      if (e.target !== input) { e.preventDefault(); input.focus(); }
+      if (!this.isOpen) this.open();
+    });
+    input.addEventListener('focus', () => input.select());
+    input.addEventListener('input', () => { if (!this.isOpen) this.open(input.value); else this.render(input.value); });
+    input.addEventListener('keydown', (e) => this.onKey(e));
+    input.addEventListener('blur', () => this.close());
+    // Choosing with the mouse must not take focus out of the box first.
+    this.pop.addEventListener('mousedown', (e) => e.preventDefault());
+    this.pop.addEventListener('click', (e) => {
+      const opt = e.target.closest('[role="option"]');
+      if (opt) this.choose(opt.dataset.value);
+    });
+    this.clearBtn.addEventListener('click', () => { this.choose(''); input.focus(); });
+    this.msg.addEventListener('click', (e) => { if (e.target.closest('[data-retry]')) this.load(); });
+
+    // Options, disabled and required can all be changed on the <select> by other code.
+    new MutationObserver(() => { this.cache = null; this.sync(); })
+      .observe(select, { childList: true, attributes: true, attributeFilter: ['disabled', 'required'] });
+    if (select.form) select.form.addEventListener('reset', () => setTimeout(() => this.sync(), 0));
+  }
+
+  /** Options of the <select>, without its empty choice. */
+  items() {
+    if (!this.cache) {
+      this.cache = [...this.select.options].filter(o => o.value !== '').map(o => {
+        const meta = o.dataset.meta || '';
+        return { value: o.value, label: o.textContent, meta, hay: (o.textContent + ' ' + (o.dataset.kw || '') + ' ' + meta).toLowerCase() };
+      });
+    }
+    return this.cache;
+  }
+  emptyOption() { return [...this.select.options].find(o => o.value === ''); }
+
+  /** Replace the options, keeping the empty choice and whatever is selected. */
+  setOptions(list) {
+    const select = this.select;
+    const empty = this.emptyOption();
+    const current = select.value;
+    const currentLabel = current ? select.selectedOptions[0]?.textContent : '';
+    const frag = document.createDocumentFragment();
+    if (empty) frag.appendChild(new Option(empty.textContent, ''));
+    let found = false;
+    (list || []).forEach(o => {
+      const opt = new Option(o.label, o.value);
+      if (o.keywords) opt.dataset.kw = o.keywords;
+      if (o.meta) opt.dataset.meta = o.meta;
+      if (String(o.value) === current) found = true;
+      frag.appendChild(opt);
+    });
+    // A selected value the list does not hold (another district, since removed) is kept, not dropped.
+    if (current && !found) frag.appendChild(new Option(currentLabel || current, current));
+    select.replaceChildren(frag);
+    select.value = current;
+    this.cache = null;
+    this.sync();
+  }
+
+  /** Run the loader (or run it again) and show how it is going. */
+  async load(fn) {
+    if (fn) this.loader = fn;
+    if (!this.loader) return false;
+    const seq = ++this.seq;
+    this.setState('loading');
+    try {
+      const res = await this.loader(this);
+      if (seq !== this.seq) return false;
+      if (Array.isArray(res)) this.setOptions(res);
+      this.cache = null;
+      this.loaded = true;
+      this.setState(this.items().length ? 'ready' : 'empty');
+      return true;
+    } catch (e) {
+      if (seq !== this.seq) return false;
+      this.setState('error');
+      return false;
+    }
+  }
+
+  setState(state) {
+    const was = this.state;
+    this.state = state;
+    if (state !== 'ready') this.close();
+    this.sync();
+    const n = this.items().length;
+    this.live.textContent = state === 'loading' ? `Loading ${this.many}…`
+      : state === 'error' ? `Couldn’t load ${this.many}.`
+      : state === 'empty' ? `No ${this.many} to choose from.`
+      : was === 'loading' ? `${n.toLocaleString()} ${n === 1 ? this.one : this.many} loaded.` : '';
+  }
+
+  /** Bring the visible box in line with the <select>. */
+  sync() {
+    const { select, input, state } = this;
+    // A hidden required <select> cannot be focused by the browser's own validation: the box carries it.
+    if (select.required) { this.required = true; select.required = false; }
+    const locked = select.disabled;
+    const busy = state === 'loading';
+    const chosen = select.value ? select.selectedOptions[0] : null;
+    const empty = this.emptyOption();
+    if (!this.isOpen) input.value = chosen ? chosen.textContent : '';
+    input.placeholder = busy ? `Loading ${this.many}…`
+      : state === 'error' ? `Couldn’t load ${this.many}`
+      : state === 'empty' ? `No ${this.many} to choose from`
+      : (empty ? empty.textContent : `Choose a ${this.one}`);
+    input.disabled = locked || state !== 'ready';
+    input.required = !!this.required && !input.disabled;
+    input.setCustomValidity(input.required && !select.value ? `Choose a ${this.one} from the list.` : '');
+    this.root.dataset.state = state;
+    this.root.toggleAttribute('data-locked', locked);
+    this.root.setAttribute('aria-busy', String(busy));
+    this.control.toggleAttribute('data-disabled', input.disabled);
+    this.clearBtn.hidden = !(chosen && empty && !this.required && !input.disabled);
+    this.stateEl.innerHTML = busy ? '<i class="ph ph-circle-notch fp-icon fp-spinner"></i>'
+      : state === 'error' ? '<i class="ph ph-warning-circle fp-icon"></i>'
+      : locked ? '<i class="ph ph-lock-simple fp-icon"></i>'
+      : '<i class="ph ph-caret-down fp-icon"></i>';
+    const failed = state === 'error';
+    this.msg.hidden = !failed;
+    this.msg.innerHTML = failed
+      ? `<i class="ph ph-warning-circle fp-icon" aria-hidden="true"></i><span>Couldn’t load ${App.escapeHtml(this.many)}. Check your connection.</span><button type="button" class="fp-combo__retry" data-retry>Try again</button>`
+      : '';
+  }
+
+  setRequired(on) { this.required = !!on; this.select.required = false; this.sync(); }
+
+  get isOpen() { return !this.pop.hidden; }
+
+  open(q = '') {
+    if (this.input.disabled || this.state !== 'ready') return;
+    this.pop.hidden = false;
+    this.input.setAttribute('aria-expanded', 'true');
+    // Open upwards when the space under the box is short and there is more above it.
+    const r = this.control.getBoundingClientRect();
+    const below = window.innerHeight - r.bottom;
+    this.root.toggleAttribute('data-up', below < 300 && r.top > below);
+    this.render(q);
+  }
+
+  close() {
+    if (!this.isOpen) return;
+    this.pop.hidden = true;
+    this.input.setAttribute('aria-expanded', 'false');
+    this.input.removeAttribute('aria-activedescendant');
+    this.sync();
+  }
+
+  render(q = '') {
+    const terms = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const all = this.items();
+    const first = terms[0] || '';
+    const matches = terms.length
+      ? all.filter(it => terms.every(t => it.hay.includes(t))).sort((a, b) => (b.label.toLowerCase().startsWith(first) ? 1 : 0) - (a.label.toLowerCase().startsWith(first) ? 1 : 0))
+      : all;
+    const empty = this.emptyOption();
+    const rows = [];
+    if (!terms.length && empty && !this.required) rows.push({ value: '', label: empty.textContent, any: true });
+    rows.push(...matches.slice(0, this.opts.limit));
+    this.shown = rows;
+    const current = this.select.value;
+    this.list.innerHTML = rows.length ? rows.map((it, i) => `
+      <div class="fp-combo__opt${it.any ? ' fp-combo__opt--any' : ''}" role="option" id="${this.id}-o${i}" data-value="${App.escapeHtml(it.value)}" aria-selected="${String(it.value === current)}">
+        <span class="fp-combo__label">${this.mark(it.label, terms)}</span>
+        ${it.meta ? `<span class="fp-combo__meta">${App.escapeHtml(it.meta)}</span>` : ''}
+        <i class="ph ph-check fp-icon fp-combo__tick" aria-hidden="true"></i>
+      </div>`).join('')
+      : `<p class="fp-combo__none">No ${App.escapeHtml(this.one)} matches “${App.escapeHtml(q.trim())}”.</p>`;
+    const more = matches.length - Math.min(matches.length, this.opts.limit);
+    this.foot.hidden = !more;
+    this.foot.textContent = more ? `Showing ${this.opts.limit} of ${matches.length.toLocaleString()}. Type a name${this.one === 'facility' ? ', code or district' : ''} to narrow the list.` : '';
+    const selected = rows.findIndex(it => it.value === current);
+    this.setActive(terms.length ? (rows.length ? 0 : -1) : Math.max(selected, rows.length ? 0 : -1));
+  }
+
+  mark(label, terms) {
+    const t = terms.find(x => x.length > 1) || terms[0];
+    const i = t ? label.toLowerCase().indexOf(t) : -1;
+    if (i < 0) return App.escapeHtml(label);
+    return App.escapeHtml(label.slice(0, i)) + '<mark>' + App.escapeHtml(label.slice(i, i + t.length)) + '</mark>' + App.escapeHtml(label.slice(i + t.length));
+  }
+
+  setActive(i) {
+    this.active = i;
+    this.list.querySelectorAll('[role="option"]').forEach((o, n) => o.toggleAttribute('data-active', n === i));
+    const el = this.list.querySelector(`#${this.id}-o${i}`);
+    if (el) { this.input.setAttribute('aria-activedescendant', el.id); el.scrollIntoView({ block: 'nearest' }); }
+    else this.input.removeAttribute('aria-activedescendant');
+  }
+
+  onKey(e) {
+    const n = this.shown.length;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!this.isOpen) { this.open(); return; }
+      if (n) this.setActive((this.active + (e.key === 'ArrowDown' ? 1 : -1) + n) % n);
+    } else if (e.key === 'Enter') {
+      if (!this.isOpen) return;
+      e.preventDefault();
+      if (this.shown[this.active]) this.choose(this.shown[this.active].value);
+    } else if (e.key === 'Escape') {
+      if (!this.isOpen) return;
+      // Close the list only; the dialog or drawer around it stays open.
+      e.preventDefault();
+      e.stopPropagation();
+      this.close();
+    }
+  }
+
+  choose(value) {
+    const changed = this.select.value !== value;
+    this.select.value = value;
+    this.close();
+    this.sync();
+    if (changed) {
+      this.select.dispatchEvent(new Event('input', { bubbles: true }));
+      this.select.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
+}
+PickerControl.seq = 0;
+
+const Picker = {
+  /** The picker for a <select>, made on first use. */
+  for(select, opts = {}) {
+    if (!select) return null;
+    if (!select._picker) select._picker = new PickerControl(select, opts);
+    return select._picker;
+  },
+};
+
+/** Every facility the signed-in user may see: all pages, fetched once per page view and shared. */
+App.facilities = {
+  cached: null,
+  all() {
+    if (!this.cached) {
+      this.cached = (async () => {
+        const out = [];
+        let page = 1, pages = 1;
+        do {
+          const res = await App.api('GET', `/facilities?page=${page}&per_page=2000`);
+          out.push(...((res && res.data) || []));
+          pages = (res && res.meta && res.meta.total_pages) || 1;
+          page += 1;
+        } while (page <= pages);
+        return out.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+      })();
+      // A failed fetch is not remembered, so "Try again" really tries again.
+      this.cached.catch(() => { this.cached = null; });
+    }
+    return this.cached;
+  },
+  option(f) {
+    return { value: f.id, label: f.name + (f.code ? ` (${f.code})` : ''), keywords: [f.district, f.level, f.subcounty].filter(Boolean).join(' '), meta: f.district || '' };
+  },
+  options() { return this.all().then(list => list.map(this.option)); },
+};
+
+/**
+ * Ask before something that cannot be taken back. Resolves true when confirmed.
+ *   if (!(await App.confirm({ title, body, confirm: 'Deactivate', danger: true }))) return;
+ */
+App.confirm = function ({ title, body = '', confirm = 'Confirm', cancel = 'Cancel', danger = false }) {
+  return new Promise((resolve) => {
+    const d = document.createElement('dialog');
+    d.className = 'fp-confirm';
+    d.setAttribute('aria-labelledby', 'fpConfirmTitle');
+    d.innerHTML = `
+      <div class="fp-confirm__icon${danger ? ' is-danger' : ''}" aria-hidden="true"><i class="ph ${danger ? 'ph-warning' : 'ph-question'}"></i></div>
+      <h2 class="fp-confirm__title" id="fpConfirmTitle">${App.escapeHtml(title)}</h2>
+      ${body ? `<p class="fp-confirm__body">${App.escapeHtml(body)}</p>` : ''}
+      <div class="fp-confirm__actions">
+        <button type="button" class="fp-btn fp-btn--secondary" data-act="cancel">${App.escapeHtml(cancel)}</button>
+        <button type="button" class="fp-btn ${danger ? 'fp-btn--destructive' : 'fp-btn--primary'}" data-act="ok">${App.escapeHtml(confirm)}</button>
+      </div>`;
+    document.body.appendChild(d);
+    const back = document.activeElement;
+    let ok = false;
+    d.addEventListener('click', (e) => {
+      const act = e.target.closest('[data-act]')?.dataset.act;
+      if (act === 'ok') ok = true;
+      if (act || e.target === d) d.close();
+    });
+    d.addEventListener('close', () => { d.remove(); back?.focus?.(); resolve(ok); });
+    d.showModal();
+    // The safe choice has focus, so Enter by reflex does not destroy anything.
+    d.querySelector('[data-act="cancel"]').focus();
+  });
+};
+
+/** What each role can do, in the product's words. Used by the welcome tour and the user form. */
+App.ROLE_INFO = {
+  facility_user: {
+    summary: 'Records family planning visits for one facility.',
+    can: ['Record a register entry for each client visit', 'Find and correct entries for your facility', 'Read your facility’s monthly report'],
+  },
+  reviewer: {
+    summary: 'Reads entries and reports for one facility. Cannot add or change entries.',
+    can: ['Read every entry recorded at your facility', 'Check the monthly report against the register', 'Preview what would be sent to DHIS2'],
+  },
+  facility_admin: {
+    summary: 'Runs one facility: entries, its users, its monthly report and DHIS2 sync.',
+    can: ['Record, correct and delete entries for your facility', 'Create accounts for facility users and reviewers', 'Send your facility’s monthly report to DHIS2'],
+  },
+  district_biostatistician: {
+    summary: 'Oversees every facility in one district, including reports and DHIS2 sync.',
+    can: ['See entries from every facility in your district', 'Send each facility’s monthly report to DHIS2', 'Create accounts for facility staff in your district'],
+  },
+  superadmin: {
+    summary: 'Full access to every facility, user, report and the audit log.',
+    can: ['Manage facilities and user accounts', 'See entries and reports for every facility', 'Review the audit log of every change'],
+  },
+};
+
+/** The first-run tour lives in its own files and is fetched only when it is shown. */
+App.tour = {
+  VERSION: '20261130.1',
+  key() { return 'fp.onboarded.' + ((App.user && App.user.id) || 'anon'); },
+  seen() { try { return localStorage.getItem(this.key()) === '1'; } catch { return true; } },
+  markSeen() { try { localStorage.setItem(this.key(), '1'); } catch { /* storage blocked: the tour simply shows again */ } },
+  load() {
+    if (!this.loading) {
+      this.loading = new Promise((resolve, reject) => {
+        const css = document.createElement('link');
+        css.rel = 'stylesheet';
+        css.href = `${APP_BASE}/static/css/onboarding.css?v=${this.VERSION}`;
+        document.head.appendChild(css);
+        const js = document.createElement('script');
+        js.src = `${APP_BASE}/static/js/onboarding.js?v=${this.VERSION}`;
+        js.onload = resolve;
+        js.onerror = () => { this.loading = null; reject(new Error('tour unavailable')); };
+        document.head.appendChild(js);
+      });
+    }
+    return this.loading;
+  },
+  /** Open the tour now (Guide page, user menu, command palette). */
+  async start(opts = {}) {
+    try { await this.load(); } catch { App.showToast('Couldn’t open the tour. Check your connection and try again.', 'error'); return; }
+    Onboarding.open(opts);
+  },
+  /** First visit to the dashboard on this browser: offer the tour once. */
+  maybeStart() {
+    if (!App.user || this.seen()) return;
+    if (window.location.pathname !== APP_BASE + '/dashboard') return;
+    this.start({ firstRun: true });
   },
 };

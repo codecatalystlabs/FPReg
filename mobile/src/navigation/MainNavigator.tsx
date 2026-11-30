@@ -1,12 +1,12 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { View, Text, Image, StyleSheet } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, typography } from '../theme';
+import { colors, fonts, spacing } from '../theme';
 import { useAuthStore } from '../store/authStore';
+import { useOnboardingStore } from '../store/onboardingStore';
 import { canCreateRegistration, canManageUsers } from '../utils/permissions';
-import { getFloatingTabBarBottomInset } from './tabBarInset';
+import { AnimatedTabBar, TabIcons } from './AnimatedTabBar';
 
 import { DashboardScreen } from '../screens/DashboardScreen';
 import { SubmissionsScreen } from '../screens/SubmissionsScreen';
@@ -17,6 +17,11 @@ import { GuideScreen } from '../screens/GuideScreen';
 import { ProfileScreen } from '../screens/ProfileScreen';
 import { UsersScreen } from '../screens/UsersScreen';
 import { CreateUserScreen } from '../screens/CreateUserScreen';
+import { RemindersScreen } from '../screens/RemindersScreen';
+import { ReminderSettingsScreen } from '../screens/ReminderSettingsScreen';
+import { IntroScreen } from '../screens/IntroScreen';
+import { HomeReminderBell } from '../components/ReminderCard';
+import type { FilterState } from '../utils/filters';
 
 export type MainStackParamList = {
   Tabs: undefined;
@@ -25,13 +30,18 @@ export type MainStackParamList = {
   EditRegistration: { id: string };
   Users: undefined;
   CreateUser: undefined;
+  Reminders: undefined;
+  ReminderSettings: undefined;
+  /** The introduction, read again from the Guide tab */
+  Intro: undefined;
 };
 
 export type TabParamList = {
   Home: undefined;
   NewEntry: undefined;
   Team: undefined;
-  Submissions: undefined;
+  /** `apply` opens the list with these filters; `at` tells one request from the next */
+  Submissions: { apply?: { filters: FilterState; search?: string; at: number } } | undefined;
   Guide: undefined;
   Profile: undefined;
 };
@@ -39,116 +49,114 @@ export type TabParamList = {
 const Stack = createNativeStackNavigator<MainStackParamList>();
 const Tab = createBottomTabNavigator<TabParamList>();
 
+/** Filled when the bead covers the tab, outlined otherwise. */
+const tabIcons: TabIcons = {
+  Home: ['home', 'home-outline'],
+  NewEntry: ['add-circle', 'add-circle-outline'],
+  Team: ['people', 'people-outline'],
+  Submissions: ['list', 'list-outline'],
+  Guide: ['book', 'book-outline'],
+  Profile: ['person', 'person-outline'],
+};
+
+/** Headers sit on the canvas: no colour bar, no hairline (owner, 2026-11-29). */
+const headerTitleStyle = { fontFamily: fonts.bold, fontSize: 20, color: colors.text };
+
+/** Home carries the brand: the Ministry of Health seal and the product name. */
+function BrandTitle() {
+  return (
+    <View style={styles.brand} accessibilityRole="header" accessibilityLabel="FP Register">
+      <Image source={require('../../assets/branding/moh-logo.png')} style={styles.brandSeal} />
+      <Text style={styles.brandName}>FP Register</Text>
+    </View>
+  );
+}
+
 function TabNavigator() {
   const user = useAuthStore((s) => s.user);
   const showNewEntry = user ? canCreateRegistration(user.role) : false;
   const showTeam = user ? canManageUsers(user.role) : false;
-  const insets = useSafeAreaInsets();
-  const tabSceneBottomInset = getFloatingTabBarBottomInset(insets);
+
+  // The welcome screen's main action opens the app on a tab other than Home, once
+  const [landing] = useState(() => useOnboardingStore.getState().landing);
+  useEffect(() => {
+    useOnboardingStore.getState().clearLanding();
+  }, []);
+  const initialTab: keyof TabParamList =
+    landing === 'NewEntry' && showNewEntry ? 'NewEntry' : landing === 'Team' && showTeam ? 'Team' : landing === 'Submissions' ? 'Submissions' : 'Home';
 
   return (
     <Tab.Navigator
-      screenOptions={({ route }) => ({
-        sceneStyle: { paddingBottom: tabSceneBottomInset },
-        tabBarIcon: ({ focused, color, size }) => {
-          const icons: Record<string, keyof typeof Ionicons.glyphMap> = {
-            Home: focused ? 'home' : 'home-outline',
-            NewEntry: focused ? 'add-circle' : 'add-circle-outline',
-            Team: focused ? 'people' : 'people-outline',
-            Submissions: focused ? 'list' : 'list-outline',
-            Guide: focused ? 'book' : 'book-outline',
-            Profile: focused ? 'person' : 'person-outline',
-          };
-          return <Ionicons name={icons[route.name]} size={size} color={color} />;
-        },
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.textMuted,
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
-        tabBarStyle: {
-          position: 'absolute',
-          left: 16,
-          right: 16,
-          bottom: Math.max(12, insets.bottom + 6),
-          borderRadius: 18,
-          borderTopWidth: 0,
-          elevation: 8,
-          shadowColor: '#000',
-          shadowOpacity: 0.08,
-          shadowRadius: 8,
-          shadowOffset: { width: 0, height: 2 },
-          backgroundColor: colors.surface,
-          height: 64 + Math.max(0, insets.bottom - 6),
-          paddingBottom: 8 + Math.max(0, insets.bottom - 6),
-        },
-        tabBarSafeAreaInset: { bottom: 0 },
-        headerStyle: { backgroundColor: colors.surface },
-        headerTitleStyle: { ...typography.h4, color: colors.text },
+      initialRouteName={initialTab}
+      // The bar is drawn by AnimatedTabBar; scenes run under it and pad their own scroll content
+      tabBar={(props) => <AnimatedTabBar {...props} icons={tabIcons} />}
+      screenOptions={{
+        sceneStyle: { backgroundColor: colors.bg },
+        // Tabs change on the axis the bead travels: the new scene slides in a short way and fades up
+        animation: 'shift',
+        headerStyle: { backgroundColor: colors.bg },
         headerShadowVisible: false,
-      })}
+        headerTitleAlign: 'left',
+        headerTitleStyle,
+      }}
     >
-      <Tab.Screen name="Home" component={DashboardScreen} options={{ title: 'Dashboard' }} />
+      <Tab.Screen
+        name="Home"
+        component={DashboardScreen}
+        // The bell shows only for roles that receive report reminders
+        options={{ title: 'Home', headerTitle: () => <BrandTitle />, headerRight: () => <HomeReminderBell /> }}
+      />
       {showNewEntry && (
-        <Tab.Screen name="NewEntry" component={NewRegistrationScreen} options={{ title: 'New Entry' }} />
+        <Tab.Screen
+          name="NewEntry"
+          component={NewRegistrationScreen}
+          options={{ title: 'New entry', tabBarLabel: 'New' }}
+        />
       )}
-      {showTeam && (
-        <Tab.Screen name="Team" component={UsersScreen} options={{ title: 'Team' }} />
-      )}
-      <Tab.Screen name="Submissions" component={SubmissionsScreen} />
-      <Tab.Screen name="Guide" component={GuideScreen} />
+      {showTeam && <Tab.Screen name="Team" component={UsersScreen} options={{ title: 'Users', tabBarLabel: 'Users' }} />}
+      <Tab.Screen
+        name="Submissions"
+        component={SubmissionsScreen}
+        options={{ title: 'Submissions', tabBarLabel: 'Entries' }}
+      />
+      <Tab.Screen name="Guide" component={GuideScreen} options={{ title: 'User guide', tabBarLabel: 'Guide' }} />
       <Tab.Screen name="Profile" component={ProfileScreen} />
     </Tab.Navigator>
   );
 }
 
+/** The first-run introduction, opened again on request. It closes back to where it was opened. */
+function IntroReplay({ navigation }: { navigation: { goBack: () => void } }) {
+  return <IntroScreen onFinish={() => navigation.goBack()} finishLabel="Done" skipLabel="Close" />;
+}
+
 export function MainNavigator() {
   return (
-    <Stack.Navigator>
+    <Stack.Navigator
+      screenOptions={{
+        headerStyle: { backgroundColor: colors.bg },
+        headerShadowVisible: false,
+        headerTintColor: colors.text,
+        headerTitleStyle,
+        headerBackButtonDisplayMode: 'minimal',
+        contentStyle: { backgroundColor: colors.bg },
+      }}
+    >
       <Stack.Screen name="Tabs" component={TabNavigator} options={{ headerShown: false }} />
-      <Stack.Screen
-        name="SubmissionDetail"
-        component={SubmissionDetailScreen}
-        options={{
-          title: 'Submission Detail',
-          headerStyle: { backgroundColor: colors.surface },
-          headerTitleStyle: { ...typography.h4 },
-        }}
-      />
-      <Stack.Screen
-        name="NewRegistration"
-        component={NewRegistrationScreen}
-        options={{
-          title: 'New Registration',
-          headerStyle: { backgroundColor: colors.surface },
-          headerTitleStyle: { ...typography.h4 },
-        }}
-      />
-      <Stack.Screen
-        name="EditRegistration"
-        component={EditRegistrationScreen}
-        options={{
-          title: 'Edit Registration',
-          headerStyle: { backgroundColor: colors.surface },
-          headerTitleStyle: { ...typography.h4 },
-        }}
-      />
-      <Stack.Screen
-        name="Users"
-        component={UsersScreen}
-        options={{
-          title: 'Users',
-          headerStyle: { backgroundColor: colors.surface },
-          headerTitleStyle: { ...typography.h4 },
-        }}
-      />
-      <Stack.Screen
-        name="CreateUser"
-        component={CreateUserScreen}
-        options={{
-          title: 'Create user',
-          headerStyle: { backgroundColor: colors.surface },
-          headerTitleStyle: { ...typography.h4 },
-        }}
-      />
+      <Stack.Screen name="SubmissionDetail" component={SubmissionDetailScreen} options={{ title: 'Entry details' }} />
+      <Stack.Screen name="NewRegistration" component={NewRegistrationScreen} options={{ title: 'New entry' }} />
+      <Stack.Screen name="EditRegistration" component={EditRegistrationScreen} options={{ title: 'Edit entry' }} />
+      <Stack.Screen name="Users" component={UsersScreen} options={{ title: 'Users' }} />
+      <Stack.Screen name="CreateUser" component={CreateUserScreen} options={{ title: 'Create user' }} />
+      <Stack.Screen name="Reminders" component={RemindersScreen} options={{ title: 'Report reminders' }} />
+      <Stack.Screen name="ReminderSettings" component={ReminderSettingsScreen} options={{ title: 'Reminder settings' }} />
+      <Stack.Screen name="Intro" component={IntroReplay} options={{ headerShown: false, animation: 'fade_from_bottom' }} />
     </Stack.Navigator>
   );
 }
+
+const styles = StyleSheet.create({
+  brand: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm + 2 },
+  brandSeal: { width: 32, height: 32 },
+  brandName: { fontFamily: fonts.bold, fontSize: 20, letterSpacing: -0.3, color: colors.text },
+});

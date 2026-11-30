@@ -24,6 +24,7 @@ type Handlers struct {
 	Registration *handler.RegistrationHandler
 	Audit        *handler.AuditHandler
 	FPReport     *handler.FPReportHandler
+	Reminder     *handler.ReminderHandler
 }
 
 func Setup(r *gin.Engine, h Handlers, authSvc *service.AuthService, auditSvc *service.AuditService, cfg *config.Config) {
@@ -164,5 +165,15 @@ func Setup(r *gin.Engine, h Handlers, authSvc *service.AuthService, auditSvc *se
 		reports.POST("/sync", middleware.RoleRequired(
 			models.RoleSuperAdmin, models.RoleFacilityAdmin, models.RoleDistrictBiostatistician,
 		), h.FPReport.Sync)
+	}
+
+	// Report reminders: each recipient reads and sets their own.
+	reminders := api.Group("/reminders")
+	reminders.Use(middleware.AuthRequired(authSvc))
+	reminders.Use(middleware.RoleRequired(models.ReminderRoles...))
+	{
+		reminders.GET("", h.Reminder.Get)
+		reminders.PUT("/preferences", h.Reminder.SavePreferences)
+		reminders.POST("/dismiss", h.Reminder.Dismiss)
 	}
 }

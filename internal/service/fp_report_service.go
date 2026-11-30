@@ -264,3 +264,47 @@ func ParseLocalIndicatorKey(key string) (methodCode, visitType, ageGroup string)
 	return
 }
 
+
+// FPReportTally says what one facility recorded in one month: how many register
+// entries, and how many of them count towards the monthly report.
+type FPReportTally struct {
+	Entries    int
+	Reportable int
+}
+
+// TallyByFacility counts register entries per period (YYYYMM) and facility for
+// the months from fromPeriod to toPeriod inclusive. An entry is reportable when
+// it adds to at least one cell of the monthly report, by the same rules as
+// AggregateForPeriod. Facilities with no entries in a month are absent from it.
+func (s *FPReportService) TallyByFacility(fromPeriod, toPeriod string, facilityIDs []uuid.UUID) (map[string]map[uuid.UUID]FPReportTally, error) {
+	out := map[string]map[uuid.UUID]FPReportTally{}
+	start, _, err := periodBounds(fromPeriod)
+	if err != nil {
+		return nil, err
+	}
+	_, end, err := periodBounds(toPeriod)
+	if err != nil {
+		return nil, err
+	}
+	regs, err := s.reportRepo.ListMethodsForRange(start, end, facilityIDs)
+	if err != nil {
+		return nil, err
+	}
+	for i := range regs {
+		r := &regs[i]
+		if len(r.VisitDate) < 7 {
+			continue
+		}
+		period := r.VisitDate[:4] + r.VisitDate[5:7]
+		if out[period] == nil {
+			out[period] = map[uuid.UUID]FPReportTally{}
+		}
+		t := out[period][r.FacilityID]
+		t.Entries++
+		if len(determineMethods(r)) > 0 {
+			t.Reportable++
+		}
+		out[period][r.FacilityID] = t
+	}
+	return out, nil
+}

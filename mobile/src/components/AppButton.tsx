@@ -1,24 +1,36 @@
 import React from 'react';
-import {
-  TouchableOpacity,
-  Text,
-  ActivityIndicator,
-  StyleSheet,
-  ViewStyle,
-  TextStyle,
-} from 'react-native';
-import { colors, radii, spacing, typography } from '../theme';
+import { Text, ActivityIndicator, StyleSheet, StyleProp, ViewStyle } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { PressableScale } from './PressableScale';
+import { colors, radii, sizes, spacing, typography } from '../theme';
+
+type Variant = 'primary' | 'secondary' | 'dangerQuiet' | 'onPrimary';
 
 interface Props {
   title: string;
   onPress: () => void;
-  variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
+  /**
+   * primary: the one main action on a screen. secondary: grey, everything else.
+   * dangerQuiet: starts a destructive act that a dialog then confirms (sign out, delete).
+   * onPrimary: white, for use on the blue Today card.
+   */
+  variant?: Variant;
   size?: 'sm' | 'md' | 'lg';
   loading?: boolean;
   disabled?: boolean;
-  icon?: React.ReactNode;
-  style?: ViewStyle;
+  icon?: keyof typeof Ionicons.glyphMap;
+  style?: StyleProp<ViewStyle>;
+  accessibilityHint?: string;
 }
+
+const variantStyles: Record<Variant, { bg: string; pressed: string; text: string }> = {
+  primary: { bg: colors.primary, pressed: colors.primaryPressed, text: colors.textInverse },
+  secondary: { bg: colors.fill, pressed: colors.fillPressed, text: colors.text },
+  dangerQuiet: { bg: colors.dangerLight, pressed: colors.dangerLightPressed, text: colors.dangerText },
+  onPrimary: { bg: colors.surface, pressed: colors.primaryLight, text: colors.primaryText },
+};
+
+const heights = { sm: sizes.controlSm, md: sizes.control, lg: sizes.controlLg };
 
 export function AppButton({
   title,
@@ -29,44 +41,40 @@ export function AppButton({
   disabled,
   icon,
   style,
+  accessibilityHint,
 }: Props) {
-  const bg = variantStyles[variant].bg;
-  const textColor = variantStyles[variant].text;
-  const height = size === 'sm' ? 36 : size === 'lg' ? 52 : 44;
+  const v = variantStyles[variant];
+  const inactive = !!disabled && !loading;
+  const textColor = inactive ? colors.textDisabled : v.text;
 
   return (
-    <TouchableOpacity
-      style={[
-        styles.base,
-        { backgroundColor: bg, height },
-        variant === 'ghost' && styles.ghost,
-        (disabled || loading) && styles.disabled,
-        style,
-      ]}
-      onPress={onPress}
+    <PressableScale
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityHint={accessibilityHint}
+      accessibilityState={{ disabled: !!disabled || !!loading, busy: !!loading }}
       disabled={disabled || loading}
-      activeOpacity={0.7}
+      onPress={onPress}
+      hitSlop={size === 'sm' ? 4 : 0}
+      tint={{ rest: inactive ? colors.fill : v.bg, pressed: inactive ? colors.fill : v.pressed }}
+      style={[styles.base, { height: heights[size] }, size === 'sm' && styles.small, style]}
     >
       {loading ? (
         <ActivityIndicator size="small" color={textColor} />
       ) : (
         <>
-          {icon}
-          <Text style={[styles.text, { color: textColor, fontSize: size === 'sm' ? 13 : 15 }]}>
+          {icon && <Ionicons name={icon} size={size === 'sm' ? 18 : 20} color={textColor} />}
+          <Text
+            numberOfLines={1}
+            style={[size === 'lg' ? typography.buttonLarge : typography.button, styles.text, { color: textColor }]}
+          >
             {title}
           </Text>
         </>
       )}
-    </TouchableOpacity>
+    </PressableScale>
   );
 }
-
-const variantStyles = {
-  primary: { bg: colors.primary, text: colors.textInverse },
-  secondary: { bg: colors.border, text: colors.text },
-  danger: { bg: colors.danger, text: colors.textInverse },
-  ghost: { bg: 'transparent', text: colors.primary },
-};
 
 const styles = StyleSheet.create({
   base: {
@@ -77,14 +85,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xl,
     gap: spacing.sm,
   },
-  ghost: {
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  disabled: {
-    opacity: 0.5,
-  },
-  text: {
-    ...typography.button,
-  },
+  small: { paddingHorizontal: spacing.lg },
+  text: { flexShrink: 1 },
 });

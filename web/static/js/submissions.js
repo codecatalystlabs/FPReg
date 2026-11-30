@@ -30,7 +30,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const fmt = FilterKit.fmtDate;
 
   let htsOptions = HTS_FALLBACK;
-  let facilities = null;
   let loadSeq = 0;
   let lastTotal = 0;
 
@@ -58,7 +57,8 @@ document.addEventListener('DOMContentLoaded', () => {
       { key: 'switching', type: 'flag', label: 'Switched method', section: 'Services', keywords: 'switching' },
       { key: 'side_effects', type: 'flag', label: 'Side effects reported', section: 'Services' },
       { key: 'referred', type: 'flag', label: 'Referred', section: 'Services', keywords: 'referral' },
-      { key: 'facility', type: 'select', label: 'Facility', param: 'facility_id', anyLabel: 'All facilities', missingLabel: 'Selected facility', hidden: !multiFacility },
+      { key: 'facility', type: 'select', label: 'Facility', param: 'facility_id', anyLabel: 'All facilities', missingLabel: 'Selected facility', hidden: !multiFacility,
+        noun: ['facility', 'facilities'], icon: 'ph-hospital', load: () => App.facilities.options() },
       { key: 'mine', type: 'choice', label: 'Recorded by', section: 'Recorded by and order', anyLabel: 'Anyone',
         options: [{ value: '1', label: 'Me', keywords: 'my entries mine' }], toParams: (v, p) => p.set('created_by', 'me') },
       { key: 'sort', type: 'select', label: 'Sort by', chip: 'Sort', section: 'Recorded by and order', isSort: true, anyLabel: 'Newest visit first',
@@ -76,7 +76,6 @@ document.addEventListener('DOMContentLoaded', () => {
       const sum = (await App.api('GET', '/registrations/summary?' + params)).data || {};
       return draft.type === 'new' ? sum.new_users : draft.type === 'revisit' ? sum.revisits : sum.total;
     },
-    onOpen: () => { if (multiFacility && !facilities) loadFacilities(); },
     onChange: () => { syncSortHeaders(); load(); },
   });
 
@@ -102,15 +101,6 @@ document.addEventListener('DOMContentLoaded', () => {
   }));
 
   /* ---------- Options loaded from the server ---------- */
-  async function loadFacilities() {
-    facilities = [];
-    try {
-      const res = await App.api('GET', '/facilities?per_page=1000');
-      facilities = (res.data || []).map(f => ({ value: f.id, label: f.name + (f.code ? ` (${f.code})` : ''), keywords: f.district || '' }))
-        .sort((a, b) => a.label.localeCompare(b.label));
-      kit.setOptions('facility', facilities);
-    } catch { /* the select keeps "All facilities" */ }
-  }
   async function loadOptionSets() {
     try {
       const res = await App.api('GET', '/option-sets');
@@ -263,7 +253,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   /* ---------- Boot ---------- */
   loadOptionSets();
-  if (multiFacility && kit.state.facility) loadFacilities();
+  if (multiFacility && kit.state.facility) kit.ensureOptions('facility');
   syncSortHeaders();
   load();
 });

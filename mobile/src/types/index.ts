@@ -133,6 +133,8 @@ export interface RegistrationInput {
   subcounty: string;
   district: string;
   sex: string;
+  /** One of AGE_GROUPS. The forms record the group; `age` is sent as 0. */
+  age_group: string;
   age: number;
   is_new_user: boolean;
   is_revisit: boolean;
@@ -199,4 +201,59 @@ export interface ApiError {
   success: false;
   message: string;
   errors?: Array<{ field?: string; message: string }>;
+}
+
+/** Report reminders (GET /reminders): which monthly reports a district still has to send to DHIS2. */
+export type ReminderReportState = 'no_data' | 'submitted' | 'upcoming' | 'due_soon' | 'due_today' | 'overdue';
+
+/** A person's own reminder schedule. There is no system-wide one. */
+export interface ReminderPreference {
+  enabled: boolean;
+  /** Day of the month, after the reporting month, by which the report is due (1–28). */
+  due_day: number;
+  /** Days before the due date that reminders start. */
+  lead_days: number;
+  /** Days between reminders once they have started (1, 2, 3 or 7). */
+  repeat_days: number;
+}
+
+export interface ReminderFacility {
+  id: string;
+  name: string;
+  code: string;
+  entries: number;
+  state: 'pending' | 'failed' | 'submitted';
+  /** Set when the facility cannot be sent until an administrator gives it a DHIS2 org unit. */
+  blocker?: 'no_org_unit';
+  submitted_at?: string;
+  last_failed_at?: string;
+}
+
+export interface ReminderReport {
+  /** YYYYMM */
+  period: string;
+  /** "October 2026" */
+  label: string;
+  due_date: string;
+  reminders_start: string;
+  state: ReminderReportState;
+  /** Negative once the due date has passed. */
+  days_to_due: number;
+  facilities_total: number;
+  submitted_count: number;
+  pending_count: number;
+  facilities: ReminderFacility[];
+}
+
+export interface ReminderState {
+  preference: ReminderPreference;
+  today: string;
+  district: string;
+  /** The server says to remind the person now. */
+  alert: boolean;
+  /** Facility reports outstanding across `reports`. */
+  pending_count: number;
+  next_reminder_on?: string;
+  /** Current reporting month first, then earlier months that still have unsent reports. */
+  reports: ReminderReport[];
 }

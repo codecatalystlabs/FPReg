@@ -1,0 +1,164 @@
+/* ==========================================================================
+   Report reminders: the bell in the top bar, its panel (reports still to send
+   and the person's own schedule) and the banner on the dashboard and the
+   monthly report. Markup is built by web/static/js/reminders.js.
+   ========================================================================== */
+
+/* ---- Bell ---------------------------------------------------------------- */
+.rem-bell {
+  position: relative; flex: none;
+  display: inline-grid; place-items: center;
+  width: var(--control-md); height: var(--control-md); padding: 0;
+  border: 0; border-radius: var(--radius-full);
+  background: var(--surface-card); box-shadow: var(--shadow-card);
+  color: var(--icon-strong); font-size: var(--icon-20);
+  cursor: pointer; touch-action: manipulation;
+  transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard), transform var(--duration-fast) var(--ease-standard);
+}
+.rem-bell:hover { background: var(--gray-25); color: var(--text-primary); }
+.rem-bell:active { transform: scale(.94); }
+.rem-bell:focus-visible { outline: var(--focus-ring-width) solid var(--focus-color); outline-offset: var(--focus-ring-offset); }
+.rem-bell[aria-expanded="true"] { background: var(--accent-subtle); color: var(--accent-subtle-text); }
+.rem-bell__count {
+  position: absolute; top: -4px; right: -4px;
+  display: grid; place-items: center;
+  min-width: 20px; height: 20px; padding: 0 5px;
+  border-radius: var(--radius-full);
+  background: var(--danger); color: var(--white);
+  box-shadow: 0 0 0 2px var(--bg-app);
+  font: 700 11px/1 var(--font-sans); font-variant-numeric: tabular-nums;
+}
+.rem-bell__count[hidden] { display: none; }
+/* Touch: the 40px disc gets a 48px hit area without growing the header */
+@media (pointer: coarse) { .rem-bell::after { content: ""; position: absolute; inset: -4px; } }
+
+/* ---- Panel --------------------------------------------------------------- */
+.rem-pop {
+  position: fixed; z-index: 1080;
+  display: flex; flex-direction: column;
+  width: min(400px, calc(100vw - 16px));
+  background: var(--surface-card); border-radius: var(--radius-lg);
+  box-shadow: 0 12px 28px rgb(0 0 0 / .14), 0 2px 4px rgb(0 0 0 / .08);
+  color: var(--text-primary);
+  transform-origin: top right;
+  animation: fp-pop-in var(--duration-fast) var(--ease-standard);
+}
+.rem-pop[hidden] { display: none; }
+/* The panel takes focus when it opens; keyboard users see where they are */
+.rem-pop:focus-visible { outline: var(--focus-ring-width) solid var(--focus-color); outline-offset: calc(var(--focus-ring-width) * -1); }
+.rem-pop__head { flex: none; display: flex; align-items: center; gap: var(--space-1); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-subtle); }
+.rem-pop__titles { flex: 1; min-width: 0; }
+.rem-pop__title { margin: 0; font: 700 17px/24px var(--font-sans); letter-spacing: -0.01em; }
+.rem-pop__sub { margin: 0; font: var(--weight-regular) 13px/18px var(--font-sans); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rem-pop__head .fp-iconbtn { border-radius: var(--radius-full); }
+.rem-pop__body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--gray-300) transparent; }
+.rem-pop__foot { flex: none; display: flex; align-items: center; gap: var(--space-3); min-height: 56px; padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4); border-top: 1px solid var(--border-subtle); }
+.rem-pop__note { flex: 1; min-width: 0; margin: 0; font: var(--weight-regular) 13px/18px var(--font-sans); color: var(--text-secondary); }
+.rem-pop__foot .fp-btn { flex: none; }
+
+/* One month's report */
+.rem-report { padding: var(--space-4) var(--space-4) var(--space-2); }
+.rem-report + .rem-report { border-top: 1px solid var(--border-subtle); }
+.rem-report__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.rem-report__title { margin: 0; min-width: 0; font: 700 15px/22px var(--font-sans); }
+.rem-report__meta { margin: 2px 0 0; font: var(--weight-regular) 13px/18px var(--font-sans); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+.rem-badge { flex: none; display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: var(--radius-full); font: 600 12px/16px var(--font-sans); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rem-badge--danger { background: var(--badge-danger-bg); color: var(--badge-danger-fg); }
+.rem-badge--warning { background: var(--badge-warning-bg); color: var(--badge-warning-fg); }
+.rem-badge--success { background: var(--badge-success-bg); color: var(--badge-success-fg); }
+.rem-badge--neutral { background: var(--badge-neutral-bg); color: var(--badge-neutral-fg); }
+
+/* Facilities still to send: each row opens that facility's report */
+.rem-list { list-style: none; margin: var(--space-2) calc(var(--space-2) * -1) 0; padding: 0; }
+.rem-fac { touch-action: manipulation; display: flex; align-items: center; gap: var(--space-3); min-height: 52px; padding: var(--space-2); border-radius: var(--radius-md); color: var(--text-primary); text-decoration: none; }
+a.rem-fac:hover { background: var(--gray-25); color: var(--text-primary); text-decoration: none; }
+a.rem-fac:active { background: var(--gray-100); }
+a.rem-fac:focus-visible { outline: var(--focus-ring-width) solid var(--focus-color); outline-offset: calc(var(--focus-ring-width) * -1); }
+.rem-fac__mark { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-full); background: var(--gray-100); color: var(--icon-strong); font-size: var(--icon-16); }
+.rem-fac[data-tone="danger"] .rem-fac__mark { background: var(--badge-danger-bg); color: var(--badge-danger-fg); }
+.rem-fac[data-tone="warning"] .rem-fac__mark { background: var(--badge-warning-bg); color: var(--badge-warning-fg); }
+.rem-fac[data-tone="success"] .rem-fac__mark { background: var(--badge-success-bg); color: var(--badge-success-fg); }
+.rem-fac__text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rem-fac__name { font: 600 14px/20px var(--font-sans); overflow-wrap: anywhere; }
+.rem-fac__meta { font: var(--weight-regular) 13px/18px var(--font-sans); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.rem-fac > .ph-caret-right { flex: none; color: var(--icon-default); font-size: var(--icon-16); }
+.rem-more { display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--control-md); margin: 0 0 0 calc(var(--space-2) * -1); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-md); background: none; color: var(--text-link); font: 600 13px/18px var(--font-sans); cursor: pointer; }
+.rem-more:hover { background: var(--accent-subtle); color: var(--text-link-hover); }
+.rem-more:focus-visible { outline: var(--focus-ring-width) solid var(--focus-color); outline-offset: calc(var(--focus-ring-width) * -1); }
+.rem-report__done { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0 var(--space-2); font: var(--weight-regular) 13px/18px var(--font-sans); color: var(--text-secondary); }
+.rem-report__done .fp-icon { flex: none; font-size: var(--icon-16); color: var(--icon-success); }
+
+/* Loading, empty and error */
+.rem-state { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-8) var(--space-6); text-align: center; }
+.rem-state__icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: var(--radius-full); background: var(--gray-100); color: var(--icon-strong); font-size: var(--icon-24); }
+.rem-state--error .rem-state__icon { background: var(--badge-danger-bg); color: var(--badge-danger-fg); }
+.rem-state--done .rem-state__icon { background: var(--badge-success-bg); color: var(--badge-success-fg); }
+.rem-state__title { margin: var(--space-1) 0 0; font: 700 15px/22px var(--font-sans); }
+.rem-state__text { margin: 0; max-width: 34ch; font: var(--weight-regular) 14px/20px var(--font-sans); color: var(--text-secondary); text-wrap: pretty; }
+.rem-state .fp-btn { margin-top: var(--space-2); }
+.rem-skel { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5) var(--space-4); }
+
+/* ---- Settings view --------------------------------------------------------- */
+.rem-form { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4); }
+/* The whole row is the label, so there is no dead zone between the words and the switch */
+.rem-switch { display: flex; align-items: center; gap: var(--space-4); min-height: var(--control-lg); margin: 0; cursor: pointer; }
+.rem-switch__text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rem-switch__label { font: 600 15px/22px var(--font-sans); }
+.rem-switch__hint { font: var(--weight-regular) 13px/18px var(--font-sans); color: var(--text-secondary); }
+.rem-toggle {
+  appearance: none; -webkit-appearance: none; flex: none; position: relative;
+  width: 48px; height: 28px; margin: 0; border: 0; border-radius: var(--radius-full);
+  background: var(--gray-500); cursor: pointer; touch-action: manipulation;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+.rem-toggle::before {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px;
+  border-radius: var(--radius-full); background: var(--white); box-shadow: 0 1px 2px rgb(0 0 0 / .3);
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+.rem-toggle:checked { background: var(--accent); }
+.rem-toggle:checked::before { transform: translateX(20px); }
+.rem-toggle:focus-visible { outline: var(--focus-ring-width) solid var(--focus-color); outline-offset: var(--focus-ring-offset); }
+.rem-toggle:disabled { opacity: .6; cursor: progress; }
+
+.rem-schedule { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; margin: 0; padding: var(--space-4) 0 0; border: 0; border-top: 1px solid var(--border-subtle); }
+.rem-schedule:disabled { opacity: .55; }
+.rem-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.rem-field .form-label { margin: 0; }
+.rem-inline { display: flex; align-items: center; gap: var(--space-3); }
+.rem-inline .form-select { flex: none; width: 104px; }
+.rem-inline span { min-width: 0; font: var(--weight-regular) 14px/20px var(--font-sans); color: var(--text-secondary); }
+.rem-form .fp-seg { width: 100%; }
+.rem-form .fp-seg__opt span { padding: 0 var(--space-1); white-space: nowrap; }
+.rem-preview { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--gray-25); font: var(--weight-regular) 14px/20px var(--font-sans); color: var(--text-primary); text-wrap: pretty; }
+.rem-form__error { margin: 0; font: var(--weight-medium) 13px/18px var(--font-sans); color: var(--text-danger); }
+.rem-form__error[hidden] { display: none; }
+.rem-pop__foot--form { justify-content: flex-end; gap: var(--space-2); padding-left: var(--space-3); }
+
+/* ---- Banner (dashboard and monthly report) -------------------------------- */
+.rem-banner { flex: none; display: flex; align-items: center; gap: var(--space-4); padding: var(--space-4) var(--space-5); border-radius: var(--radius-lg); background: var(--surface-card); box-shadow: var(--shadow-card); }
+.rem-banner__icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-full); background: var(--badge-warning-bg); color: var(--badge-warning-fg); font-size: var(--icon-20); }
+.rem-banner[data-tone="danger"] .rem-banner__icon { background: var(--badge-danger-bg); color: var(--badge-danger-fg); }
+.rem-banner__text { flex: 1; min-width: 0; }
+.rem-banner__title { margin: 0; font: 700 15px/22px var(--font-sans); font-variant-numeric: tabular-nums; text-wrap: balance; }
+.rem-banner__detail { margin: 0; font: var(--weight-regular) 14px/20px var(--font-sans); color: var(--text-secondary); font-variant-numeric: tabular-nums; text-wrap: pretty; }
+.rem-banner__actions { flex: none; display: flex; align-items: center; gap: var(--space-2); }
+
+/* ---- Phones: the panel becomes a sheet under the header -------------------- */
+@media (max-width: 767.98px) {
+  .rem-pop { left: 8px !important; right: 8px !important; width: auto; transform-origin: top center; }
+  .rem-banner { flex-wrap: wrap; align-items: flex-start; padding: var(--space-4); }
+  .rem-banner__text { flex-basis: calc(100% - 56px); }
+  .rem-banner__actions { flex: 1 1 100%; }
+  .rem-banner__actions .fp-btn { flex: 1; min-height: 44px; }
+  .rem-pop__foot .fp-btn, .rem-more { min-height: 44px; }
+}
+@media (max-width: 380px) {
+  .rem-pop__foot:not(.rem-pop__foot--form) { flex-wrap: wrap; padding-block: var(--space-3); }
+  .rem-pop__foot:not(.rem-pop__foot--form) .fp-btn { width: 100%; }
+}
+@media print { .rem-bell, .rem-pop, .rem-banner { display: none !important; } }
+
+/* The user menu's "Report reminders" item is only for people who get reminders */
+.fp-menu__item[hidden] { display: none; }

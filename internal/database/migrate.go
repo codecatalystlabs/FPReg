@@ -27,6 +27,7 @@ func Migrate(db *gorm.DB) {
 		&models.ReportSyncLog{},
 		&models.ReportCellSyncStatus{},
 		&models.AggregationExclusionLog{},
+		&models.ReminderPreference{},
 	)
 	if err != nil {
 		log.Fatalf("Migration failed: %v", err)

@@ -14,6 +14,9 @@ export type UserListParams = {
   page?: number;
   per_page?: number;
   facility_id?: string;
+  search?: string;
+  /** Any other filter the list endpoint accepts (role, status, sort), as built by utils/filters */
+  [param: string]: string | number | undefined;
 };
 
 export const usersApi = {

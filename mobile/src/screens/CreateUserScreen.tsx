@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ScrollView,
   View,
@@ -12,11 +12,12 @@ import { useNavigation } from '@react-navigation/native';
 import { AppInput } from '../components/AppInput';
 import { AppSelect } from '../components/AppSelect';
 import { AppButton } from '../components/AppButton';
-import { SectionHeader } from '../components/SectionHeader';
+import { FormSection } from '../components/FormSection';
 import { useAuthStore } from '../store/authStore';
 import { usersApi } from '../api/users';
 import { facilitiesApi } from '../api/facilities';
-import { colors, spacing, typography, radii } from '../theme';
+import { useAsyncList } from '../utils/useAsyncList';
+import { colors, contentColumn, radii, spacing, typography, haptic } from '../theme';
 import type { Facility, Role } from '../types';
 import { AxiosError } from 'axios';
 
@@ -56,8 +57,6 @@ export function CreateUserScreen() {
   const [role, setRole] = useState('facility_user');
   const [facilityId, setFacilityId] = useState('');
   const [district, setDistrict] = useState('');
-  const [facilities, setFacilities] = useState<Facility[]>([]);
-  const [districts, setDistricts] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
   const roleOptions = useMemo(() => rolesForCreator(me?.role), [me?.role]);
@@ -66,22 +65,12 @@ export function CreateUserScreen() {
     setRole(roleOptions[0]?.value || 'facility_user');
   }, [roleOptions]);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        if (me?.role === 'superadmin') {
-          const [f, d] = await Promise.all([facilitiesApi.listAll(), facilitiesApi.listDistricts()]);
-          setFacilities(f);
-          setDistricts(d);
-        } else if (me?.role === 'district_biostatistician' || me?.role === 'facility_admin') {
-          const f = await facilitiesApi.listAll();
-          setFacilities(f);
-        }
-      } catch {
-        Alert.alert('Error', 'Could not load facilities');
-      }
-    })();
-  }, [me?.role]);
+  // Each list reports its own state to its picker: loading, failed (tap to retry) or loaded
+  const picksFacility = me?.role === 'superadmin' || me?.role === 'district_biostatistician';
+  const facilityList = useAsyncList<Facility>(useCallback(() => facilitiesApi.listAll(), []), picksFacility);
+  const districtList = useAsyncList<string>(useCallback(() => facilitiesApi.listDistricts(), []), me?.role === 'superadmin');
+  const facilities = facilityList.items;
+  const districts = districtList.items;
 
   useEffect(() => {
     if (role === 'district_biostatistician') {
@@ -113,7 +102,7 @@ export function CreateUserScreen() {
               ? 'Select or enter a district'
               : '';
     if (err) {
-      Alert.alert('Validation', err);
+      Alert.alert('Check the form', err);
       return;
     }
 
@@ -133,14 +122,15 @@ export function CreateUserScreen() {
         payload.facility_id = null;
       }
       await usersApi.create(payload);
-      Alert.alert('Success', 'User created', [{ text: 'OK', onPress: () => nav.goBack() }]);
+      haptic('success');
+      Alert.alert('User created', `${fullName.trim()} can now sign in with ${email.trim()}.`, [{ text: 'OK', onPress: () => nav.goBack() }]);
     } catch (e) {
       const ax = e as AxiosError<{ message?: string; errors?: { message: string }[] }>;
       const msg =
         ax.response?.data?.errors?.map((x) => x.message).join('\n') ||
         ax.response?.data?.message ||
-        'Could not create user';
-      Alert.alert('Error', msg);
+        'Check your connection and try again.';
+      Alert.alert("Couldn't create the user", msg);
     } finally {
       setSubmitting(false);
     }
@@ -152,48 +142,80 @@ export function CreateUserScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <SectionHeader title="Account" icon="person-add" subtitle="Creates an account in your allowed scope" />
+        <View style={contentColumn}>
+          <FormSection title="Account" icon="person-add" subtitle="Created within the facilities you manage">
+            <AppInput label="Full name" value={fullName} onChangeText={setFullName} autoCapitalize="words" autoComplete="name" required />
+            <AppInput
+              label="Email address"
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              required
+            />
+            <AppInput
+              label="Password"
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              autoCapitalize="none"
+              autoCorrect={false}
+              helpText="At least 8 characters"
+              required
+            />
+          </FormSection>
 
-        <AppInput label="Full name" value={fullName} onChangeText={setFullName} autoCapitalize="words" />
-        <AppInput label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
-        <AppInput label="Password (min 8)" value={password} onChangeText={setPassword} secureTextEntry />
+          <FormSection title="Role and scope" icon="shield-checkmark">
+            <AppSelect
+              label="Role"
+              value={role}
+              options={roleOptions.map((o) => ({ value: o.value, label: o.label }))}
+              onChange={setRole}
+              placeholder="Select role"
+              required
+            />
 
-        <AppSelect
-          label="Role"
-          value={role}
-          options={roleOptions.map((o) => ({ value: o.value, label: o.label }))}
-          onChange={setRole}
-          placeholder="Role"
-        />
+            {showDistrictPicker && (
+              <AppSelect
+                label="District"
+                value={district}
+                options={districts.map((d) => ({ value: d, label: d }))}
+                onChange={setDistrict}
+                placeholder="Select district"
+                noun="districts"
+                loading={districtList.loading}
+                loadFailed={districtList.failed}
+                onRetry={districtList.reload}
+                required
+              />
+            )}
 
-        {showDistrictPicker && (
-          <AppSelect
-            label="District"
-            value={district}
-            options={districts.map((d) => ({ value: d, label: d }))}
-            onChange={setDistrict}
-            placeholder="Select district…"
-          />
-        )}
+            {showFacilityPicker && (
+              <AppSelect
+                label="Facility"
+                value={facilityId}
+                options={facilities.map((f) => ({ value: f.id, label: `${f.name} (${f.code})` }))}
+                onChange={setFacilityId}
+                placeholder="Select facility"
+                noun="facilities"
+                loading={facilityList.loading}
+                loadFailed={facilityList.failed}
+                onRetry={facilityList.reload}
+                required
+              />
+            )}
 
-        {showFacilityPicker && (
-          <AppSelect
-            label="Facility"
-            value={facilityId}
-            options={facilities.map((f) => ({ value: f.id, label: `${f.name} (${f.code})` }))}
-            onChange={setFacilityId}
-            placeholder="Select facility…"
-          />
-        )}
+            {me?.role === 'facility_admin' && needsFacility(role) && me.facility && (
+              <View style={styles.fixedFac}>
+                <Text style={styles.fixedFacLabel}>Facility</Text>
+                <Text style={styles.fixedFacVal}>{me.facility.name} ({me.facility.code})</Text>
+              </View>
+            )}
+          </FormSection>
 
-        {me?.role === 'facility_admin' && needsFacility(role) && me.facility && (
-          <View style={styles.fixedFac}>
-            <Text style={styles.fixedFacLabel}>Facility</Text>
-            <Text style={styles.fixedFacVal}>{me.facility.name} ({me.facility.code})</Text>
-          </View>
-        )}
-
-        <AppButton title="Create user" onPress={onSubmit} loading={submitting} style={{ marginTop: spacing.xl }} />
+          <AppButton title="Create user" onPress={onSubmit} loading={submitting} size="lg" />
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -201,15 +223,14 @@ export function CreateUserScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: spacing.lg, paddingBottom: spacing.xxxl },
+  content: { padding: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xxxl },
+  // A value the creator cannot change: shown as a filled, read-only field
   fixedFac: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.surfaceSubtle,
     borderRadius: radii.md,
-    padding: spacing.md,
-    marginBottom: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
   },
-  fixedFacLabel: { ...typography.caption, color: colors.textMuted, marginBottom: 4 },
-  fixedFacVal: { ...typography.body, color: colors.text, fontWeight: '600' },
+  fixedFacLabel: { ...typography.bodySmall, color: colors.textMuted },
+  fixedFacVal: { ...typography.bodyMedium, color: colors.text },
 });

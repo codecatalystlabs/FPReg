@@ -13,16 +13,18 @@ import { useForm, Controller } from 'react-hook-form';
 import { AppInput } from '../components/AppInput';
 import { AppSelect } from '../components/AppSelect';
 import { AppCheckbox } from '../components/AppCheckbox';
-import { AppRadioGroup } from '../components/AppRadioGroup';
+import { AppSegmented } from '../components/AppSegmented';
 import { AppButton } from '../components/AppButton';
-import { SectionHeader } from '../components/SectionHeader';
-import { LoadingState } from '../components/LoadingState';
+import { FormSection } from '../components/FormSection';
+import { Reveal } from '../components/Reveal';
+import { FormSkeleton } from '../components/SkeletonLayouts';
 import { ErrorState } from '../components/ErrorState';
 import { useOptionSetStore } from '../store/optionSetStore';
 import { registrationsApi } from '../api/registrations';
-import { formatOptionalNumberDisplay, parseAgeWhileTyping } from '../utils/numberInput';
+import { formatOptionalNumberDisplay } from '../utils/numberInput';
+import { AGE_GROUPS, ageGroupForAge } from '../constants';
 import { logger } from '../utils/logger';
-import { colors, spacing, radii, shadows } from '../theme';
+import { colors, contentColumn, haptic, spacing } from '../theme';
 import type { FPRegistration, RegistrationInput, OptionSetItem } from '../types';
 import type { MainStackParamList } from '../navigation/MainNavigator';
 import { AxiosError } from 'axios';
@@ -44,7 +46,9 @@ function regToInput(reg: FPRegistration): RegistrationInput {
     visit_date: reg.visit_date, is_visitor: reg.is_visitor, nin: reg.nin || '',
     surname: reg.surname, given_name: reg.given_name, phone_number: reg.phone_number || '',
     village: reg.village || '', parish: reg.parish || '', subcounty: reg.subcounty || '',
-    district: reg.district || '', sex: reg.sex, age: reg.age,
+    district: reg.district || '', sex: reg.sex,
+    // The group is what is edited. An exact age recorded earlier is kept by the server while the group stays the same
+    age_group: reg.age_group || ageGroupForAge(reg.age), age: 0,
     is_new_user: reg.is_new_user, is_revisit: reg.is_revisit,
     previous_method: reg.previous_method || '', hts_code: reg.hts_code || '',
     counseling_individual: reg.counseling_individual, counseling_as_couple: reg.counseling_as_couple,
@@ -101,8 +105,8 @@ export function EditRegistrationScreen() {
     })();
   }, [params.id]);
 
-  if (loading) return <LoadingState />;
-  if (error || !reg) return <ErrorState message="Failed to load registration" />;
+  if (loading) return <FormSkeleton />;
+  if (error || !reg) return <ErrorState title="Couldn't load this entry" message="Go back and open it again when you have a connection." />;
 
   return <EditForm reg={reg} sets={sets} submitting={submitting} setSubmitting={setSubmitting} nav={nav} />;
 }
@@ -125,18 +129,24 @@ function EditForm({
   });
 
   const watchSex = watch('sex');
-  const watchAge = watch('age');
+  const watchAgeGroup = watch('age_group');
+  const recordedGroup = reg.age_group || ageGroupForAge(reg.age);
   const watchRevisit = watch('is_revisit');
+  const watchNewUser = watch('is_new_user');
   const watchSwitching = watch('is_switching');
   const watchCervStatus = watch('cervical_cancer_status');
   const watchImplRemoval = watch('implant_removal_reason');
   const watchIudRemoval = watch('iud_removal_reason');
 
+  // Female clients stop at 25–49: the 50+ group is not offered, and is cleared if it was set
+  const ageOptions = useMemo(
+    () =>
+      AGE_GROUPS.filter((g) => watchSex !== 'F' || g.value !== '50+').map((g) => ({ value: g.value, label: g.label, spoken: g.long })),
+    [watchSex],
+  );
   useEffect(() => {
-    if (watchSex === 'F' && typeof watchAge === 'number' && watchAge > 49) {
-      setValue('age', 49);
-    }
-  }, [watchSex, watchAge, setValue]);
+    if (watchSex === 'F' && watchAgeGroup === '50+') setValue('age_group', '');
+  }, [watchSex, watchAgeGroup, setValue]);
 
   const opts = useMemo(() => ({
     hts: toOptions(sets.hts_code || []),
@@ -154,15 +164,21 @@ function EditForm({
   }), [sets]);
 
   const onSubmit = async (data: RegistrationInput) => {
+    if (!data.age_group) {
+      Alert.alert('Choose an age group', "The client's age group is required.");
+      return;
+    }
     setSubmitting(true);
     try {
       await registrationsApi.update(reg.id, data);
-      Alert.alert('Updated', 'Registration has been updated', [
+      haptic('success');
+      Alert.alert('Entry updated', 'Your changes have been saved.', [
         { text: 'OK', onPress: () => nav.goBack() },
       ]);
     } catch (e) {
-      const msg = e instanceof AxiosError ? e.response?.data?.message || 'Update failed' : 'Update failed';
-      Alert.alert('Error', msg);
+      const fallback = 'Check your connection and try again. Your changes are still on this screen.';
+      const msg = e instanceof AxiosError ? e.response?.data?.message || fallback : fallback;
+      Alert.alert("Couldn't save your changes", msg);
       logger.error('Registration', 'Update failed', e);
     } finally {
       setSubmitting(false);
@@ -170,56 +186,62 @@ function EditForm({
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <SectionHeader title="Client Information" icon="person" />
-        <View style={styles.section}>
+        <Reveal rise={6} style={contentColumn}>
+        <FormSection title="Client information" icon="person">
           <Controller control={control} name="surname" render={({ field }) => (
-            <AppInput label="Surname" value={field.value} onChangeText={field.onChange} required />
+            <AppInput label="Surname" value={field.value} onChangeText={field.onChange} autoCapitalize="words" required />
           )} />
           <Controller control={control} name="given_name" render={({ field }) => (
-            <AppInput label="Given Name" value={field.value} onChangeText={field.onChange} required />
+            <AppInput label="Given name" value={field.value} onChangeText={field.onChange} autoCapitalize="words" required />
           )} />
           <Controller control={control} name="sex" render={({ field }) => (
-            <AppSelect label="Sex" options={[{ value: 'F', label: 'Female' }, { value: 'M', label: 'Male' }]} value={field.value} onChange={field.onChange} required />
+            <AppSegmented label="Sex" options={[{ value: 'F', label: 'Female' }, { value: 'M', label: 'Male' }]} value={field.value} onChange={field.onChange} required />
           )} />
-          <Controller control={control} name="age" render={({ field }) => (
-            <AppInput
-              label="Age"
-              value={formatOptionalNumberDisplay(field.value)}
-              onChangeText={(v) => {
-                const max = watchSex === 'F' ? 49 : 120;
-                field.onChange(parseAgeWhileTyping(v, max));
-              }}
-              keyboardType="number-pad"
+          <Controller control={control} name="age_group" render={({ field }) => (
+            <AppSegmented
+              label="Age group"
+              options={ageOptions}
+              value={field.value}
+              onChange={field.onChange}
+              helpText={
+                reg.age > 0 && field.value === recordedGroup
+                  ? `Recorded as ${reg.age} years. The exact age is kept unless you change the group.`
+                  : watchSex === 'F'
+                    ? 'For female clients the oldest group is 25\u201349'
+                    : undefined
+              }
               required
             />
           )} />
           <Controller control={control} name="phone_number" render={({ field }) => (
             <AppInput label="Phone" value={field.value} onChangeText={field.onChange} keyboardType="phone-pad" />
           )} />
-        </View>
+        </FormSection>
 
-        <SectionHeader title="Visit Type" icon="clipboard" />
-        <View style={styles.section}>
-          <Controller control={control} name="is_new_user" render={({ field }) => (
-            <AppCheckbox label="New User" value={field.value} onChange={(v) => { field.onChange(v); if (v) setValue('is_revisit', false); }} />
-          )} />
-          <Controller control={control} name="is_revisit" render={({ field }) => (
-            <AppCheckbox label="Revisit" value={field.value} onChange={(v) => { field.onChange(v); if (v) setValue('is_new_user', false); }} />
-          )} />
+        <FormSection title="Visit type" icon="clipboard">
+          <AppSegmented
+            label="Visit type"
+            options={[{ value: 'new', label: 'New user' }, { value: 'revisit', label: 'Revisit' }]}
+            value={watchNewUser ? 'new' : watchRevisit ? 'revisit' : ''}
+            onChange={(v) => {
+              setValue('is_new_user', v === 'new');
+              setValue('is_revisit', v === 'revisit');
+            }}
+            required
+          />
           {watchRevisit && (
             <Controller control={control} name="previous_method" render={({ field }) => (
-              <AppSelect label="Previous Method" options={opts.fpMethod} value={field.value} onChange={field.onChange} />
+              <AppSelect label="Previous method" options={opts.fpMethod} value={field.value} onChange={field.onChange} />
             )} />
           )}
           <Controller control={control} name="hts_code" render={({ field }) => (
-            <AppSelect label="HTS Code" options={opts.hts} value={field.value} onChange={field.onChange} />
+            <AppSelect label="HTS code" options={opts.hts} value={field.value} onChange={field.onChange} />
           )} />
-        </View>
+        </FormSection>
 
-        <SectionHeader title="Counseling" icon="chatbubbles" />
-        <View style={styles.section}>
+        <FormSection title="Counseling" icon="chatbubbles">
           <Controller
             control={control}
             name="counseling_individual"
@@ -228,59 +250,54 @@ function EditForm({
                 control={control}
                 name="counseling_as_couple"
                 render={({ field: cou }) => (
-                  <AppRadioGroup
+                  <AppSegmented
                     label="Counseled"
-                    options={[{ value: 'individual', label: 'Individual' }, { value: 'couple', label: 'As Couple' }]}
+                    options={[{ value: 'individual', label: 'Individually' }, { value: 'couple', label: 'As couple' }]}
                     value={ind.value ? 'individual' : cou.value ? 'couple' : ''}
                     onChange={(v) => {
                       ind.onChange(v === 'individual');
                       cou.onChange(v === 'couple');
                     }}
+                    allowDeselect
                   />
                 )}
               />
             )}
           />
           <Controller control={control} name="is_switching" render={({ field }) => (
-            <AppCheckbox label="Switching" value={field.value} onChange={field.onChange} />
+            <AppCheckbox label="Switching method" value={field.value} onChange={field.onChange} />
           )} />
           {watchSwitching && (
             <Controller control={control} name="switching_reason" render={({ field }) => (
-              <AppSelect label="Switch Reason" options={opts.switchReason} value={field.value} onChange={field.onChange} />
+              <AppSelect label="Reason for switching" options={opts.switchReason} value={field.value} onChange={field.onChange} />
             )} />
           )}
-        </View>
+        </FormSection>
 
-        <SectionHeader title="Remarks" icon="document-text" />
-        <View style={styles.section}>
+        <FormSection title="Referral and remarks" icon="document-text">
           <Controller control={control} name="referral_number" render={({ field }) => (
-            <AppInput label="Referral #" value={field.value} onChangeText={field.onChange} />
+            <AppInput label="Referral number" value={field.value} onChangeText={field.onChange} />
           )} />
           <Controller control={control} name="remarks" render={({ field }) => (
             <AppInput label="Remarks" value={field.value} onChangeText={field.onChange} multiline numberOfLines={3} />
           )} />
-        </View>
+        </FormSection>
 
         <AppButton
-          title="Update Registration"
+          title="Save changes"
+          icon="checkmark"
           onPress={handleSubmit(onSubmit as any)}
           loading={submitting}
           size="lg"
-          style={{ marginTop: spacing.lg, marginBottom: spacing.xxxl }}
         />
+        </Reveal>
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: { flex: 1, backgroundColor: colors.bg },
   container: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: spacing.lg },
-  section: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: spacing.lg,
-    marginBottom: spacing.sm,
-    ...shadows.sm,
-  },
+  content: { padding: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xxxl },
 });

@@ -25,6 +25,10 @@
 
    Field types: date · choice (one of, segmented) · multi (any of, chips) · flag (on/off chip) · select.
    Options are [value, label] pairs or { value, label, keywords, count } objects.
+   A select whose options come from the server takes `load: async () => options` (and `noun`,
+   `icon`): it becomes a type-to-filter Picker that shows loading, empty and failed states,
+   fetched the first time the drawer opens. kit.ensureOptions(key) fetches earlier, e.g. so a
+   chip restored from the URL shows the facility's name.
 
    kit.params()        URLSearchParams for the API (no paging)
    kit.state           current values, including q, page and per
@@ -309,6 +313,13 @@ const FilterKit = (() => {
       this.layer = layer;
       this.form = drawerCount ? this.$('form') : null;
       this.drawer = drawerCount ? this.$('drawer') : null;
+      // Server-loaded selects (facilities, users) become type-to-filter pickers that show their loading state.
+      this.pickers = {};
+      if (this.form) this.drawerFields.filter(f => f.type === 'select' && f.load).forEach(f => {
+        this.pickers[f.key] = Picker.for(this.form.elements[f.key], {
+          noun: f.noun || [f.label.toLowerCase(), f.label.toLowerCase() + 's'], icon: f.icon || 'ph-magnifying-glass', labelledby: `${this.uid}-l-${f.key}`,
+        });
+      });
     }
 
     /** Drawer sections, in schema order; fields sharing a `section` name sit together. */
@@ -352,6 +363,11 @@ const FilterKit = (() => {
           ${[{ value: '', label: f.anyLabel || 'Any' }, ...f.options].map(o => `<label class="fp-seg__opt"><input type="radio" name="${esc(f.key)}" value="${esc(o.value)}"><span>${esc(o.label)}</span></label>`).join('')}
         </div></div>`;
       }
+      if (f.type === 'select' && f.load) {
+        return `<div class="fp-field">${label}<span class="fp-control">
+          <select class="fp-control__input" name="${esc(f.key)}">${this.selectOptionsHtml(f)}</select>
+          <i class="ph ph-caret-down fp-icon fp-control__caret" aria-hidden="true"></i></span></div>`;
+      }
       if (f.type === 'select') {
         return `<label class="fp-field">${label}<span class="fp-control">
           <select class="fp-control__input" name="${esc(f.key)}">${this.selectOptionsHtml(f)}</select>
@@ -361,7 +377,7 @@ const FilterKit = (() => {
       return `<div class="fp-field">${label}<div data-multi="${esc(f.key)}" class="d-flex flex-column gap-3" role="group" aria-labelledby="${lid}">${this.multiHtml(f)}</div></div>`;
     }
     selectOptionsHtml(f) {
-      return `<option value="">${esc(f.anyLabel || 'Any')}</option>` + f.options.map(o => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('');
+      return `<option value="">${esc(f.anyLabel || 'Any')}</option>` + f.options.map(o => `<option value="${esc(o.value)}"${o.keywords ? ` data-kw="${esc(o.keywords)}"` : ''}${o.meta ? ` data-meta="${esc(o.meta)}"` : ''}>${esc(o.label)}</option>`).join('');
     }
     multiHtml(f) {
       const chip = (o) => `<label class="fp-chip fp-chip--checkbox"><input class="fp-chip__input" type="checkbox" name="${esc(f.key)}" value="${esc(o.value)}"><span class="fp-chip__mark"><i class="ph ph-check" aria-hidden="true"></i></span>${esc(o.label)}${o.count != null ? ` <span class="flt-opt-count">${Number(o.count).toLocaleString()}</span>` : ''}</label>`;
@@ -386,8 +402,23 @@ const FilterKit = (() => {
           if (box) box.innerHTML = this.multiHtml(f);
         }
         if (this.drawer.open) this.stateToForm(this.draft || this.state);
+        this.pickers[key]?.sync();
       }
       this.renderChips();
+    }
+
+    /**
+     * Fetch a field's options from its `load` function, once. The drawer's picker shows the
+     * wait, an empty list or a failure with "Try again"; chips get real labels when it lands.
+     */
+    ensureOptions(key) {
+      const f = this.field(key);
+      if (!f || !f.load || f.loaded) return Promise.resolve();
+      if (f.loading) return f.loading;
+      const run = async () => { this.setOptions(key, await f.load()); f.loaded = true; };
+      const picker = this.pickers[key];
+      f.loading = (picker ? picker.load(run) : run().catch(() => {})).finally(() => { f.loading = null; });
+      return f.loading;
     }
 
     /* ---------- Toolbar ---------- */
@@ -797,6 +828,7 @@ const FilterKit = (() => {
           // A value whose options have not loaded yet gets a stand-in option so it is not lost.
           if (v && ![...el.options].some(o => o.value === v)) el.add(new Option(f.missingLabel || 'Selected', v));
           el.value = v || '';
+          this.pickers[f.key]?.sync();
         }
         else form.querySelectorAll(`input[name="${CSS.escape(f.key)}"]`).forEach(c => { c.checked = v.includes(c.value); });
       });
@@ -838,6 +870,7 @@ const FilterKit = (() => {
       if (!this.drawer || this.drawer.open) return;
       this.hidePop();
       if (this.cfg.onOpen) this.cfg.onOpen(this);
+      this.drawerFields.forEach(f => { if (f.load) this.ensureOptions(f.key); });
       this.stateToForm(this.state);
       this.drawer.showModal();
       this.updateLive();
@@ -847,6 +880,7 @@ const FilterKit = (() => {
       sec.scrollIntoView({ block: 'start' });
       sec.dataset.flash = '';
       setTimeout(() => { delete sec.dataset.flash; }, 1600);
+      if (this.pickers[focusKey]) { this.pickers[focusKey].input.focus(); return; }
       (sec.querySelector(`[name="${CSS.escape(focusKey)}"]:checked`) || sec.querySelector(`[name="${CSS.escape(focusKey)}"]`))?.focus();
     }
     /** A chip's label reopens the control that set it. */
@@ -867,7 +901,7 @@ const FilterKit = (() => {
         r.dataset.reset.split(' ').forEach(k => { draft[k] = blank[k]; });
         this.stateToForm(draft);
         this.updateLive();
-        r.closest('.flt-sec').querySelector('input, select')?.focus();
+        r.closest('.flt-sec').querySelector('input:not([disabled]), select:not([hidden])')?.focus();
       });
       form.addEventListener('submit', (e) => {
         e.preventDefault();

@@ -15,6 +15,8 @@ interface AuthState {
   logout: () => Promise<void>;
   restoreSession: () => Promise<void>;
   setUser: (user: User) => void;
+  /** Re-reads the account from the server, so a changed role or facility shows without signing in again. */
+  refreshUser: () => Promise<void>;
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -76,6 +78,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   setUser: (user: User) => set({ user }),
+
+  refreshUser: async () => {
+    const current = get().user;
+    if (!current) return;
+    const fresh = await authApi.me();
+    // Signed out, or someone else signed in, while the request was away
+    if (get().user?.id !== current.id) return;
+    const user: User = { ...current, ...fresh, facility: fresh.facility ?? undefined, facility_id: fresh.facility_id ?? undefined };
+    set({ user });
+    await SecureStore.setItemAsync(STORAGE_KEYS.USER, JSON.stringify(user));
+  },
 }));
 
 async function persistTokens(tokens: TokenPair) {

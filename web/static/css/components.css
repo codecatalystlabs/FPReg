@@ -245,3 +245,67 @@ select.fp-control__input { appearance: none; padding-right: var(--space-6); curs
 .fp-stat__label { font: var(--weight-medium) var(--body-size)/var(--body-lh) var(--font-sans); color: var(--text-secondary); }
 .fp-stat__value { font: var(--weight-semibold) var(--kpi-size)/var(--kpi-lh) var(--font-sans); letter-spacing: var(--kpi-tracking); font-variation-settings: var(--opsz-display); font-variant-numeric: var(--font-numeric); color: var(--text-primary); }
 .fp-stat__icon { display: grid; place-items: center; width: var(--control-md); height: var(--control-md); border-radius: var(--radius-md); }
+
+/* Picker: a <select> filled from the server, shown as a type-to-filter box (Picker in app.js).
+   data-state on the root is ready | loading | empty | error. */
+.fp-combo { position: relative; display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.fp-combo__control { cursor: text; }
+.fp-combo__lead { flex: none; font-size: var(--icon-16); color: var(--icon-default); }
+.fp-combo__input { text-overflow: ellipsis; }
+.fp-combo__input:disabled { -webkit-text-fill-color: currentColor; opacity: 1; }
+.fp-combo__state { flex: none; display: grid; place-items: center; width: var(--icon-20); font-size: var(--icon-16); color: var(--icon-default); pointer-events: none; }
+.fp-combo[data-state="loading"] .fp-combo__state { color: var(--icon-accent); }
+.fp-combo[data-state="error"] .fp-combo__state { color: var(--icon-danger); }
+.fp-combo[data-state="error"] .fp-combo__control { border-color: var(--danger); }
+/* While the list is on its way the box itself shimmers, so the wait reads as progress and not as a dead field */
+.fp-combo[data-state="loading"] .fp-combo__control { background: linear-gradient(90deg, var(--surface-disabled) 25%, var(--skeleton-shine) 50%, var(--surface-disabled) 75%); background-size: 200% 100%; animation: fp-shimmer 1.4s ease-in-out infinite; cursor: progress; }
+.fp-combo[data-state="loading"] .fp-combo__input { cursor: progress; color: var(--text-secondary); }
+.fp-combo[data-state="loading"] .fp-combo__input::placeholder { color: var(--text-secondary); }
+.fp-combo__clear { flex: none; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-full); background: var(--gray-100); color: var(--icon-strong); font-size: 12px; cursor: pointer; }
+.fp-combo__clear:hover { background: var(--gray-200); }
+.fp-combo__clear[hidden] { display: none; }
+.fp-combo__pop { position: absolute; z-index: 40; top: calc(var(--control-md) + var(--space-1)); left: 0; right: 0; display: flex; flex-direction: column; max-height: 296px; border-radius: var(--radius-lg); background: var(--surface-card); box-shadow: var(--shadow-1); overflow: hidden; }
+.fp-combo__pop[hidden] { display: none; }
+.fp-combo[data-up] .fp-combo__pop { top: auto; bottom: calc(100% + var(--space-1)); }
+.fp-combo__list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-1); scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+.fp-combo__opt { display: flex; align-items: center; gap: var(--space-3); min-height: var(--control-md); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); font: var(--weight-regular) var(--body-size)/var(--body-lh) var(--font-sans); color: var(--text-primary); cursor: pointer; }
+.fp-combo__opt[data-active] { background: var(--gray-100); }
+.fp-combo__opt[aria-selected="true"] { background: var(--surface-selected); color: var(--accent-subtle-text); font-weight: var(--weight-semibold); }
+.fp-combo__opt[aria-selected="true"][data-active] { background: var(--accent-subtle-hover); }
+.fp-combo__opt--any { color: var(--text-secondary); }
+.fp-combo__label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.fp-combo__label mark { padding: 0; background: none; color: inherit; font-weight: var(--weight-semibold); text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.fp-combo__meta { flex: none; max-width: 40%; font: var(--weight-medium) var(--caption-size)/var(--caption-lh) var(--font-sans); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fp-combo__tick { flex: none; font-size: var(--icon-16); color: var(--icon-accent); visibility: hidden; }
+.fp-combo__opt[aria-selected="true"] .fp-combo__tick { visibility: visible; }
+.fp-combo__none { margin: 0; padding: var(--space-5) var(--space-4); text-align: center; font: var(--weight-regular) var(--body-size)/var(--body-lh) var(--font-sans); color: var(--text-secondary); }
+.fp-combo__foot { flex: none; margin: 0; padding: var(--space-2) var(--space-4); border-top: 1px solid var(--border-subtle); background: var(--surface-subtle); font: var(--weight-medium) var(--caption-size)/var(--caption-lh) var(--font-sans); color: var(--text-secondary); }
+.fp-combo__foot[hidden], .fp-combo__msg[hidden] { display: none; }
+.fp-combo__msg { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: 0; font: var(--weight-medium) var(--body-size)/var(--body-lh) var(--font-sans); color: var(--text-danger); }
+.fp-combo__msg .fp-icon { font-size: var(--icon-16); }
+.fp-combo__retry { min-height: 28px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-full); background: var(--danger-subtle); color: var(--danger-hover); font: var(--weight-semibold) var(--body-size)/var(--body-lh) var(--font-sans); cursor: pointer; }
+.fp-combo__retry:hover { background: var(--red-600); color: var(--white); }
+@media (pointer: coarse) {
+  .fp-combo__opt { min-height: 44px; }
+  .fp-combo__clear { width: 32px; height: 32px; }
+  .fp-combo__retry { min-height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fp-combo[data-state="loading"] .fp-combo__control { animation: none; background: var(--surface-disabled); }
+}
+
+/* Confirm: asks before something that cannot be taken back (App.confirm in app.js) */
+.fp-btn--destructive { background: var(--danger); color: var(--text-on-accent); }
+.fp-btn--destructive:hover:not(:disabled) { background: var(--danger-hover); }
+.fp-btn--destructive:active:not(:disabled) { background: var(--danger-active); }
+.fp-confirm { width: min(420px, calc(100vw - 32px)); padding: var(--space-6); border: 0; border-radius: var(--radius-lg); background: var(--surface-card); color: var(--text-primary); box-shadow: var(--shadow-1); }
+.fp-confirm::backdrop { background: var(--shell-overlay, rgb(16 24 40 / .5)); }
+.fp-confirm[open] { animation: fp-confirm-in var(--duration-base) var(--ease-standard); }
+@keyframes fp-confirm-in { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+.fp-confirm__icon { display: grid; place-items: center; width: var(--control-lg); height: var(--control-lg); margin-bottom: var(--space-4); border-radius: var(--radius-full); background: var(--accent-subtle); color: var(--icon-accent); font-size: var(--icon-24); }
+.fp-confirm__icon.is-danger { background: var(--danger-subtle); color: var(--icon-danger); }
+.fp-confirm__title { margin: 0; font: 700 var(--heading-size)/var(--heading-lh) var(--font-sans); letter-spacing: -0.01em; text-wrap: balance; }
+.fp-confirm__body { margin: var(--space-2) 0 0; font: var(--weight-regular) var(--body-lg-size)/var(--body-lg-lh) var(--font-sans); color: var(--text-secondary); text-wrap: pretty; }
+.fp-confirm__actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-6); }
+@media (max-width: 479.98px) { .fp-confirm__actions { flex-direction: column-reverse; } .fp-confirm__actions .fp-btn { width: 100%; height: var(--control-lg); } }
+@media (prefers-reduced-motion: reduce) { .fp-confirm[open] { animation: none; } }

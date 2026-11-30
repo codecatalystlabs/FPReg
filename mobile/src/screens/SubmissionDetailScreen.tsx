@@ -3,27 +3,31 @@ import { ScrollView, View, Text, StyleSheet, Alert } from 'react-native';
 import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppCard } from '../components/AppCard';
 import { AppButton } from '../components/AppButton';
 import { StatusBadge } from '../components/StatusBadge';
-import { LoadingState } from '../components/LoadingState';
+import { Reveal } from '../components/Reveal';
+import { DetailSkeleton } from '../components/SkeletonLayouts';
 import { ErrorState } from '../components/ErrorState';
-import { PermissionGuard } from '../components/PermissionGuard';
 import { registrationsApi } from '../api/registrations';
 import { useOptionSetStore } from '../store/optionSetStore';
 import { useAuthStore } from '../store/authStore';
 import { canEditRegistration, canDeleteRegistration } from '../utils/permissions';
-import { formatDate } from '../utils/format';
-import { colors, spacing, typography, radii, shadows } from '../theme';
+import { formatDate, fullName } from '../utils/format';
+import { colors, contentColumn, fonts, numeric, spacing, typography } from '../theme';
 import type { FPRegistration } from '../types';
 import type { MainStackParamList } from '../navigation/MainNavigator';
 
 type RouteP = RouteProp<MainStackParamList, 'SubmissionDetail'>;
 type NavProp = NativeStackNavigationProp<MainStackParamList>;
 
+const NONE = '–';
+
 export function SubmissionDetailScreen() {
   const { params } = useRoute<RouteP>();
   const nav = useNavigation<NavProp>();
+  const insets = useSafeAreaInsets();
   const user = useAuthStore((s) => s.user);
   const getLabel = useOptionSetStore((s) => s.getLabelByCode);
   const [reg, setReg] = useState<FPRegistration | null>(null);
@@ -45,187 +49,231 @@ export function SubmissionDetailScreen() {
 
   useEffect(() => { load(); }, [params.id]);
 
-  if (loading) return <LoadingState />;
-  if (error || !reg) return <ErrorState onRetry={load} />;
+  if (loading) return <DetailSkeleton />;
+  if (error || !reg) return <ErrorState title="Couldn't load this entry" onRetry={load} />;
 
-  const check = (v: boolean) => v ? '✓' : '–';
-  const val = (v?: string | number | null) => (v != null && v !== '') ? String(v) : '–';
+  const val = (v?: string | number | null) => (v != null && v !== '') ? String(v) : NONE;
+  const name = fullName(reg.surname, reg.given_name);
+  const canEdit = !!user && canEditRegistration(user.role);
+  const canDelete = !!user && canDeleteRegistration(user.role);
 
   const handleDelete = () => {
-    Alert.alert('Delete', 'Are you sure you want to delete this record?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await registrationsApi.remove(reg.id);
-            nav.goBack();
-          } catch {
-            Alert.alert('Error', 'Failed to delete registration');
-          }
+    Alert.alert(
+      'Delete this entry?',
+      `The register entry for ${name || reg.client_number || 'this client'} will be removed.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete entry',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await registrationsApi.remove(reg.id);
+              nav.goBack();
+            } catch {
+              Alert.alert("Couldn't delete the entry", 'Check your connection and try again.');
+            }
+          },
         },
-      },
-    ]);
+      ],
+    );
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Header cards */}
-      <View style={styles.headerRow}>
-        <View style={[styles.headerCard, { borderLeftColor: colors.primary }]}>
-          <Text style={styles.headerLabel}>CLIENT #</Text>
-          <Text style={styles.headerValue}>{reg.client_number || 'Visitor'}</Text>
-        </View>
-        <View style={[styles.headerCard, { borderLeftColor: colors.accent }]}>
-          <Text style={styles.headerLabel}>S/N</Text>
-          <Text style={styles.headerValue}>{reg.serial_number}</Text>
-        </View>
-        <View style={[styles.headerCard, { borderLeftColor: colors.warning }]}>
-          <Text style={styles.headerLabel}>DATE</Text>
-          <Text style={styles.headerValue}>{reg.visit_date}</Text>
-        </View>
-      </View>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xxl }]}
+    >
+      {/* The entry resolves out of its skeleton: one short fade, not a sequence */}
+      <Reveal rise={6} style={contentColumn}>
+        {/* Who and when */}
+        <AppCard>
+          <View style={styles.idHead}>
+            <Text style={[styles.name, !name && styles.nameMissing]} accessibilityRole="header">
+              {name || 'Name not recorded'}
+            </Text>
+            <StatusBadge
+              label={reg.is_new_user ? 'New user' : 'Revisit'}
+              variant={reg.is_new_user ? 'success' : 'warning'}
+              dot
+            />
+          </View>
+          <View style={styles.facts}>
+            <Fact label="Client number" value={reg.client_number || 'Visitor'} />
+            <Fact label="Serial number" value={String(reg.serial_number)} />
+            <Fact label="Visit date" value={formatDate(reg.visit_date)} />
+          </View>
+        </AppCard>
 
-      <StatusBadge
-        label={reg.is_new_user ? 'New User' : 'Revisit'}
-        variant={reg.is_new_user ? 'success' : 'warning'}
-      />
+        <SectionTitle title="Client information" />
+        <AppCard padded={false}>
+          <Row label="Sex" value={reg.sex === 'F' ? 'Female' : reg.sex === 'M' ? 'Male' : val(reg.sex)} />
+          <Row label="Age group" value={reg.age_group ? (reg.age ? `${reg.age_group} (${reg.age} years)` : reg.age_group) : `${reg.age} years`} />
+          <Row label="NIN" value={val(reg.nin)} />
+          <Row label="Phone" value={val(reg.phone_number)} />
+          <Row label="Address" value={[reg.village, reg.parish, reg.subcounty, reg.district].filter(Boolean).join(', ') || NONE} last />
+        </AppCard>
 
-      {/* Client Info */}
-      <SectionTitle title="Client Information" />
-      <AppCard>
-        <Row label="Name" value={`${reg.surname || ''} ${reg.given_name || ''}`.trim() || 'Not recorded'} />
-        <Row label="Sex" value={reg.sex} />
-        <Row label="Age group" value={reg.age_group ? (reg.age ? `${reg.age_group} (${reg.age} years)` : reg.age_group) : `${reg.age} years`} />
-        <Row label="NIN" value={val(reg.nin)} />
-        <Row label="Phone" value={val(reg.phone_number)} />
-        <Row label="Address" value={[reg.village, reg.parish, reg.subcounty, reg.district].filter(Boolean).join(', ') || '–'} />
-      </AppCard>
+        <SectionTitle title="Visit and counseling" />
+        <AppCard padded={false}>
+          <Row label="HTS" value={reg.hts_code ? getLabel('hts_code', reg.hts_code) : NONE} />
+          <Row label="Previous method" value={reg.previous_method ? getLabel('fp_method', reg.previous_method) : NONE} />
+          <Row label="Counseling" value={[
+            reg.counseling_individual && 'Individual',
+            reg.counseling_as_couple && 'Couple',
+          ].filter(Boolean).join(', ') || NONE} />
+          <Row label="Topics" value={[
+            reg.counseling_om && 'OM',
+            reg.counseling_se && 'SE',
+            reg.counseling_wd && 'WD',
+            reg.counseling_ms && 'MS',
+          ].filter(Boolean).join(', ') || NONE} />
+          <Row label="Switching" value={reg.is_switching ? `Yes (${getLabel('switching_reason', reg.switching_reason || '')})` : 'No'} last />
+        </AppCard>
 
-      {/* Visit Type */}
-      <SectionTitle title="Visit & Counseling" />
-      <AppCard>
-        <Row label="HTS" value={reg.hts_code ? getLabel('hts_code', reg.hts_code) : '–'} />
-        <Row label="Previous Method" value={reg.previous_method ? getLabel('fp_method', reg.previous_method) : '–'} />
-        <Row label="Counseling" value={[
-          reg.counseling_individual && 'Individual',
-          reg.counseling_as_couple && 'Couple',
-        ].filter(Boolean).join(', ') || '–'} />
-        <Row label="Topics" value={[
-          reg.counseling_om && 'OM',
-          reg.counseling_se && 'SE',
-          reg.counseling_wd && 'WD',
-          reg.counseling_ms && 'MS',
-        ].filter(Boolean).join(', ') || '–'} />
-        <Row label="Switching" value={reg.is_switching ? `Yes (${getLabel('switching_reason', reg.switching_reason || '')})` : 'No'} />
-      </AppCard>
+        <SectionTitle title="Contraceptives dispensed" />
+        <AppCard padded={false}>
+          <Row label="CoC cycles" value={val(reg.pills_coc_cycles)} />
+          <Row label="POP cycles" value={val(reg.pills_pop_cycles)} />
+          <Row label="ECP pieces" value={val(reg.pills_ecp_pieces)} />
+          <Row label="Male condoms" value={val(reg.condoms_male_units)} />
+          <Row label="Female condoms" value={val(reg.condoms_female_units)} />
+          <Row label="DMPA-IM" value={val(reg.injectable_dmpa_im_doses)} />
+          <Row label="DMPA-SC PA" value={val(reg.injectable_dmpa_sc_pa_doses)} />
+          <Row label="DMPA-SC SI" value={val(reg.injectable_dmpa_sc_si_doses)} />
+          <Row label="Implant 3 years" given={reg.implant_3_years} />
+          <Row label="Implant 5 years" given={reg.implant_5_years} />
+          <Row label="IUD Copper-T" given={reg.iud_copper_t} />
+          <Row label="IUD hormonal 3 years" given={reg.iud_hormonal_3_years} />
+          <Row label="IUD hormonal 5 years" given={reg.iud_hormonal_5_years} />
+          <Row label="Tubal ligation" given={reg.tubal_ligation} />
+          <Row label="Vasectomy" given={reg.vasectomy} />
+          <Row label="FAM: Standard Days" given={reg.fam_standard_days} />
+          <Row label="FAM: LAM" given={reg.fam_lam} />
+          <Row label="FAM: Two Day" given={reg.fam_two_day} last />
+        </AppCard>
 
-      {/* Contraceptives */}
-      <SectionTitle title="Contraceptives Dispensed" />
-      <AppCard>
-        <Row label="CoC Cycles" value={val(reg.pills_coc_cycles)} />
-        <Row label="POP Cycles" value={val(reg.pills_pop_cycles)} />
-        <Row label="ECP Pieces" value={val(reg.pills_ecp_pieces)} />
-        <Row label="Male Condoms" value={val(reg.condoms_male_units)} />
-        <Row label="Female Condoms" value={val(reg.condoms_female_units)} />
-        <Row label="DMPA-IM" value={val(reg.injectable_dmpa_im_doses)} />
-        <Row label="DMPA-SC PA" value={val(reg.injectable_dmpa_sc_pa_doses)} />
-        <Row label="DMPA-SC SI" value={val(reg.injectable_dmpa_sc_si_doses)} />
-        <Row label="Implant 3yr" value={check(reg.implant_3_years)} />
-        <Row label="Implant 5yr" value={check(reg.implant_5_years)} />
-        <Row label="IUD Copper-T" value={check(reg.iud_copper_t)} />
-        <Row label="IUD Hormonal 3yr" value={check(reg.iud_hormonal_3_years)} />
-        <Row label="IUD Hormonal 5yr" value={check(reg.iud_hormonal_5_years)} />
-        <Row label="Tubal Ligation" value={check(reg.tubal_ligation)} />
-        <Row label="Vasectomy" value={check(reg.vasectomy)} />
-        <Row label="FAM SDM" value={check(reg.fam_standard_days)} />
-        <Row label="FAM LAM" value={check(reg.fam_lam)} />
-        <Row label="FAM Two Day" value={check(reg.fam_two_day)} />
-      </AppCard>
+        <SectionTitle title="Other services" />
+        <AppCard padded={false}>
+          <Row label="Postpartum FP" value={reg.postpartum_fp_timing ? getLabel('postpartum_fp_timing', reg.postpartum_fp_timing) : NONE} />
+          <Row label="Post-abortion FP" value={reg.post_abortion_fp_timing ? getLabel('post_abortion_fp_timing', reg.post_abortion_fp_timing) : NONE} />
+          <Row label="Side effects" value={val(reg.side_effects)} />
+          <Row label="Cervical screening" value={reg.cervical_screening_method ? getLabel('cervical_screening_method', reg.cervical_screening_method) : NONE} />
+          <Row label="Cervical status" value={reg.cervical_cancer_status ? getLabel('cervical_cancer_status', reg.cervical_cancer_status) : NONE} />
+          <Row label="Breast screening" value={reg.breast_cancer_screening ? getLabel('breast_cancer_screening', reg.breast_cancer_screening) : NONE} />
+          <Row label="Screened for STIs" value={reg.screened_for_sti === true ? 'Yes' : reg.screened_for_sti === false ? 'No' : NONE} />
+          <Row label="Referral number" value={val(reg.referral_number)} />
+          <Row label="Referral reason" value={val(reg.referral_reason)} />
+          <Row label="Remarks" value={val(reg.remarks)} last />
+        </AppCard>
 
-      {/* Other services */}
-      <SectionTitle title="Other Services" />
-      <AppCard>
-        <Row label="Postpartum FP" value={reg.postpartum_fp_timing ? getLabel('postpartum_fp_timing', reg.postpartum_fp_timing) : '–'} />
-        <Row label="Post-Abortion FP" value={reg.post_abortion_fp_timing ? getLabel('post_abortion_fp_timing', reg.post_abortion_fp_timing) : '–'} />
-        <Row label="Side Effects" value={val(reg.side_effects)} />
-        <Row label="Cervical Screen" value={reg.cervical_screening_method ? getLabel('cervical_screening_method', reg.cervical_screening_method) : '–'} />
-        <Row label="Cervical Status" value={reg.cervical_cancer_status ? getLabel('cervical_cancer_status', reg.cervical_cancer_status) : '–'} />
-        <Row label="Breast Screen" value={reg.breast_cancer_screening ? getLabel('breast_cancer_screening', reg.breast_cancer_screening) : '–'} />
-        <Row label="STI Screened" value={reg.screened_for_sti === true ? 'Yes' : reg.screened_for_sti === false ? 'No' : '–'} />
-        <Row label="Referral #" value={val(reg.referral_number)} />
-        <Row label="Referral Reason" value={val(reg.referral_reason)} />
-        <Row label="Remarks" value={val(reg.remarks)} />
-      </AppCard>
+        <Text style={styles.metaText}>
+          Recorded {formatDate(reg.created_at)} · {reg.facility?.name || 'Facility not recorded'}
+        </Text>
 
-      {/* Meta */}
-      <Text style={styles.metaText}>
-        Created: {formatDate(reg.created_at)} · Facility: {reg.facility?.name || '–'}
-      </Text>
-
-      {/* Actions */}
-      <View style={styles.actions}>
-        {user && canEditRegistration(user.role) && (
-          <AppButton
-            title="Edit"
-            variant="ghost"
-            onPress={() => nav.navigate('EditRegistration', { id: reg.id })}
-            icon={<Ionicons name="create-outline" size={18} color={colors.primary} />}
-            style={{ flex: 1 }}
-          />
+        {(canEdit || canDelete) && (
+          <View style={styles.actions}>
+            {canEdit && (
+              <AppButton
+                title="Edit"
+                variant="secondary"
+                icon="create-outline"
+                onPress={() => nav.navigate('EditRegistration', { id: reg.id })}
+                style={styles.action}
+              />
+            )}
+            {canDelete && (
+              <AppButton title="Delete" variant="dangerQuiet" icon="trash-outline" onPress={handleDelete} style={styles.action} />
+            )}
+          </View>
         )}
-        {user && canDeleteRegistration(user.role) && (
-          <AppButton
-            title="Delete"
-            variant="danger"
-            onPress={handleDelete}
-            icon={<Ionicons name="trash-outline" size={18} color={colors.textInverse} />}
-            style={{ flex: 1 }}
-          />
-        )}
-      </View>
+      </Reveal>
     </ScrollView>
   );
 }
 
 function SectionTitle({ title }: { title: string }) {
-  return <Text style={styles.sectionTitle}>{title}</Text>;
+  return (
+    <Text style={styles.sectionTitle} accessibilityRole="header">
+      {title}
+    </Text>
+  );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function Fact({ label, value }: { label: string; value: string }) {
   return (
-    <View style={styles.row}>
+    <View style={styles.fact} accessible accessibilityLabel={`${label}: ${value}`}>
+      <Text style={styles.factLabel}>{label}</Text>
+      <Text style={styles.factValue} selectable>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+/** `given` is for methods recorded as yes/no: a tick when provided, a dash when not. */
+function Row({ label, value, given, last }: { label: string; value?: string; given?: boolean; last?: boolean }) {
+  const text = given === undefined ? value ?? NONE : given ? 'Yes' : NONE;
+  const empty = text === NONE;
+  return (
+    <View
+      style={[styles.row, !last && styles.rowDivider]}
+      accessible
+      accessibilityLabel={`${label}: ${empty ? 'none' : text}`}
+    >
       <Text style={styles.rowLabel}>{label}</Text>
-      <Text style={styles.rowValue}>{value}</Text>
+      <View style={styles.rowValueWrap}>
+        {given && <Ionicons name="checkmark-circle" size={16} color={colors.success} />}
+        <Text style={[styles.rowValue, empty && styles.rowValueEmpty]}>{text}</Text>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: spacing.lg, paddingBottom: spacing.xxxl },
-  headerRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
-  headerCard: {
-    flex: 1,
-    backgroundColor: colors.card,
-    borderRadius: radii.sm,
-    padding: spacing.md,
-    borderLeftWidth: 4,
-    ...shadows.sm,
+  content: { padding: spacing.lg, paddingTop: spacing.sm },
+
+  idHead: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.md },
+  name: { ...typography.h2, color: colors.text, flex: 1 },
+  nameMissing: { color: colors.textSecondary },
+  facts: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: spacing.xxl,
+    rowGap: spacing.md,
+    marginTop: spacing.lg,
+    paddingTop: spacing.lg,
+    borderTopWidth: 1,
+    borderTopColor: colors.divider,
   },
-  headerLabel: { ...typography.caption, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5 },
-  headerValue: { ...typography.h4, color: colors.text, marginTop: 2 },
-  sectionTitle: { ...typography.h4, color: colors.text, marginTop: spacing.xl, marginBottom: spacing.sm },
+  fact: { minWidth: 96 },
+  factLabel: { ...typography.bodySmall, color: colors.textMuted },
+  factValue: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 24, color: colors.text },
+
+  sectionTitle: {
+    ...typography.h3,
+    color: colors.text,
+    marginTop: spacing.xxl,
+    marginBottom: spacing.sm,
+    paddingHorizontal: spacing.xs,
+  },
   row: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.divider,
+    alignItems: 'flex-start',
+    gap: spacing.lg,
+    minHeight: 44,
+    paddingVertical: spacing.md,
+    marginHorizontal: spacing.lg,
   },
-  rowLabel: { ...typography.bodySmall, color: colors.textSecondary, flex: 1 },
-  rowValue: { ...typography.bodySmall, color: colors.text, fontWeight: '500', flex: 1, textAlign: 'right' },
-  metaText: { ...typography.caption, color: colors.textMuted, marginTop: spacing.xl, textAlign: 'center' },
-  actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xl },
+  rowDivider: { borderBottomWidth: 1, borderBottomColor: colors.divider },
+  // The label keeps its natural width (up to half the row); the value takes what is left
+  rowLabel: { ...typography.body, color: colors.textSecondary, flexShrink: 1, maxWidth: '50%' },
+  rowValueWrap: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6 },
+  rowValue: { ...typography.bodyMedium, ...numeric, color: colors.text, textAlign: 'right', flexShrink: 1 },
+  rowValueEmpty: { fontFamily: fonts.regular, color: colors.textMuted },
+
+  metaText: { ...typography.bodySmall, color: colors.textMuted, marginTop: spacing.xl, textAlign: 'center' },
+  actions: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.xl },
+  action: { flex: 1 },
 });

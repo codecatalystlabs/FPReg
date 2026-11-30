@@ -6,6 +6,7 @@
       {{template "sidebar" .}} <div class="main-content"> … </div> </body>
   Active link, role-based visibility, badges, saved views, the user menu and
   the command palette are wired up by App.initSidebar() → Shell.init() in app.js.
+  Pages also load reminders.js after app.js: the report-reminder bell, panel and banner.
 */}}
 
 {{define "head_assets"}}
@@ -23,10 +24,11 @@
   <link href="{{.BasePath}}/static/icons/phosphor/fill.css?v=2.1.1" rel="stylesheet">
   <link href="{{.BasePath}}/static/icons/phosphor/duotone.css?v=2.1.1" rel="stylesheet">
   <link href="{{.BasePath}}/static/css/tokens.css?v=20261123.3" rel="stylesheet">
-  <link href="{{.BasePath}}/static/css/components.css?v=20261123.3" rel="stylesheet">
-  <link href="{{.BasePath}}/static/css/style.css?v=20261129.20" rel="stylesheet">
+  <link href="{{.BasePath}}/static/css/components.css?v=20261130.2" rel="stylesheet">
+  <link href="{{.BasePath}}/static/css/style.css?v=20261130.2" rel="stylesheet">
   <link href="{{.BasePath}}/static/css/filters.css?v=20261129.1" rel="stylesheet">
-  <link href="{{.BasePath}}/static/css/theme.css?v=20261129.13" rel="stylesheet">
+  <link href="{{.BasePath}}/static/css/theme.css?v=20261130.1" rel="stylesheet">
+  <link href="{{.BasePath}}/static/css/reminders.css?v=20261130.1" rel="stylesheet">
 {{end}}
 
 {{define "sidebar"}}
@@ -81,6 +83,8 @@
     </div>
     <div role="menu" id="sbUserMenuList" aria-labelledby="sbUser">
     <button type="button" class="fp-menu__item" role="menuitem" data-action="palette"><i class="ph ph-magnifying-glass fp-icon" aria-hidden="true"></i>Search and commands<kbd class="kbd" data-kbd-mod>Ctrl K</kbd></button>
+    <button type="button" class="fp-menu__item reminder-only" role="menuitem" data-action="reminders" data-rem-open hidden><i class="ph ph-bell fp-icon" aria-hidden="true"></i>Report reminders</button>
+    <button type="button" class="fp-menu__item" role="menuitem" data-action="tour"><i class="ph ph-signpost fp-icon" aria-hidden="true"></i>Welcome tour</button>
     <button type="button" class="fp-menu__item" role="menuitem" data-action="shortcuts"><i class="ph ph-keyboard fp-icon" aria-hidden="true"></i>Keyboard shortcuts<kbd class="kbd">?</kbd></button>
     <a class="fp-menu__item" role="menuitem" href="{{.BasePath}}/swagger/index.html" target="_blank" rel="noopener"><i class="ph ph-code fp-icon" aria-hidden="true"></i>API docs<i class="ph ph-arrow-square-out fp-icon fp-menu__meta" aria-hidden="true"></i></a>
     <div class="fp-menu__sep" role="separator"></div>

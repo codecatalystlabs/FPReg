@@ -7,18 +7,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     const data = await App.api('GET', '/option-sets');
     optionSets = data.data;
   } catch (e) {
-    App.showToast('Failed to load option sets', 'error');
+    // Without the lists most dropdowns are empty: say so where it will not scroll away, with a way to retry
+    EntryNotice.show(`<div class="entry-errors" role="alert">
+      <i class="ph-fill ph-warning-circle fp-icon" aria-hidden="true"></i>
+      <div class="entry-errors__body"><p class="entry-errors__title">The answer lists couldn’t be loaded</p>
+      <p class="entry-errors__text">Dropdowns such as HTS code and previous method are empty, so an entry saved now would be incomplete. Check your connection, then reload.</p>
+      <button type="button" class="btn btn-sm btn-outline-danger" data-reload><i class="ph ph-arrow-clockwise" aria-hidden="true"></i>Reload the form</button></div>
+    </div>`);
   }
 
   populateSelects(optionSets);
-  await setupDistrictFacilityPicker();
+  setupDistrictFacilityPicker();
   setupSkipLogic();
   setupFormSubmission();
   setDefaults();
   setupFormChrome();
 });
 
-async function setupDistrictFacilityPicker() {
+function setupDistrictFacilityPicker() {
   const u = App.user;
   if (!u || u.role !== 'district_biostatistician') return;
   const sec = document.getElementById('district_entry_facility_section');
@@ -26,30 +32,84 @@ async function setupDistrictFacilityPicker() {
   if (!sec || !sel) return;
   sec.classList.remove('d-none');
   sel.required = true;
-  try {
-    let page = 1;
-    let totalPages = 1;
-    do {
-      const data = await App.api('GET', `/facilities?page=${page}&per_page=100`);
-      const list = data.data || [];
-      list.forEach((f) => {
-        const opt = document.createElement('option');
-        opt.value = f.id;
-        opt.textContent = `${f.name} (${f.code})`;
-        sel.appendChild(opt);
-      });
-      totalPages = (data.meta && data.meta.total_pages) || 1;
-      page += 1;
-    } while (page <= totalPages);
-  } catch (e) {
-    App.showToast('Failed to load facilities for your district', 'error');
-  }
+  // Not awaited: the rest of the form is usable while the district's facilities arrive.
+  // The picker shows the wait, and a failure with "Try again", in the field itself.
+  Picker.for(sel, { noun: ['facility', 'facilities'], icon: 'ph-hospital' }).load(() => App.facilities.options());
 }
 
-function setDefaults() {
-  const today = new Date().toISOString().split('T')[0];
+/**
+ * Visit date defaults to today on this device (the local date: toISOString would give
+ * yesterday between midnight and 3am in Uganda). After a save, `keepDate` carries the date
+ * of the entry just saved, so a day's paper register can be keyed in without re-picking it.
+ */
+function setDefaults(keepDate) {
+  const today = App.localDate();
   const visitDate = document.getElementById('visit_date');
-  if (visitDate && !visitDate.value) visitDate.value = today;
+  if (!visitDate) return;
+  if (keepDate) visitDate.value = keepDate;
+  else if (!visitDate.value) visitDate.value = today;
+  const note = document.getElementById('visit_date_note');
+  if (note) note.hidden = !(keepDate && keepDate !== today);
+}
+
+/** The strip above the form: the entry just saved, or what stops this one from saving. */
+const EntryNotice = {
+  el() { return document.getElementById('entryNotice'); },
+  show(html) {
+    const el = this.el();
+    if (!el) return;
+    el.innerHTML = html;
+    el.hidden = false;
+    el.scrollIntoView({ block: 'start', behavior: 'auto' });
+  },
+  clear() {
+    const el = this.el();
+    if (el) { el.hidden = true; el.innerHTML = ''; }
+  },
+};
+
+/** The saved entry, with the client number large enough to read out or copy onto the client's card. */
+function showSaved(saved, extra) {
+  const esc = (v) => App.escapeHtml(v);
+  const number = saved.client_number || '';
+  const who = App.clientName(saved);
+  const age = App.AGE_GROUPS.find(g => g.value === saved.age_group);
+  const facts = [
+    who,
+    [saved.sex === 'F' ? 'Female' : saved.sex === 'M' ? 'Male' : '', age ? age.label : ''].filter(Boolean).join(', '),
+    saved.is_new_user ? 'New user' : saved.is_revisit ? 'Revisit' : '',
+    App.formatDate(saved.visit_date),
+    extra.facilityName || '',
+  ].filter(Boolean);
+  const chars = number.split('').map((ch, i) => `<span style="--i:${i}">${esc(ch)}</span>`).join('');
+  EntryNotice.show(`<div class="entry-saved" role="status">
+    <div class="entry-saved__icon" aria-hidden="true"><i class="ph-fill ph-check-circle"></i></div>
+    <div class="entry-saved__body">
+      <p class="entry-saved__title">Entry saved</p>
+      ${number
+        ? `<p class="entry-saved__num"><span class="entry-saved__label">Client number</span><span class="entry-saved__value" aria-label="${esc(number.split('').join(' '))}"><span aria-hidden="true">${chars}</span></span></p>`
+        : '<p class="entry-saved__num"><span class="entry-saved__label">Visitor</span><span class="entry-saved__visitor">No client number is given to visitors.</span></p>'}
+      <p class="entry-saved__facts">${facts.map(esc).join(' · ')}</p>
+    </div>
+    <div class="entry-saved__actions">
+      ${number ? `<button type="button" class="btn btn-sm btn-outline-primary" data-copy="${esc(number)}"><i class="ph ph-copy" aria-hidden="true"></i><span>Copy number</span></button>` : ''}
+      <a class="btn btn-sm btn-outline-secondary" href="${APP_BASE}/submission/${encodeURIComponent(saved.id)}"><i class="ph ph-arrow-square-out" aria-hidden="true"></i>Open entry</a>
+      <button type="button" class="fp-iconbtn fp-iconbtn--sm fp-iconbtn--ghost" data-dismiss aria-label="Dismiss"><i class="ph ph-x fp-icon" aria-hidden="true"></i></button>
+    </div>
+  </div>`);
+}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* older browsers, plain http */ }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.cssText = 'position:fixed;opacity:0';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { ok = false; }
+  ta.remove();
+  return ok;
 }
 
 function populateSelects(opts) {
@@ -608,6 +668,7 @@ function setupFormSubmission() {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = document.getElementById('submitBtn');
+    if (btn.disabled) return;
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span>Saving…';
 
@@ -616,25 +677,40 @@ function setupFormSubmission() {
     try {
       const payload = collectFormData();
       let path = '/registrations';
+      const facSel = document.getElementById('entry_facility_id');
+      const fid = App.user && App.user.role === 'district_biostatistician' ? (facSel?.value || '') : '';
       if (App.user && App.user.role === 'district_biostatistician') {
-        const fid = document.getElementById('entry_facility_id')?.value;
         if (!fid) {
-          App.showToast('Please select the reporting facility', 'error');
+          showValidationErrors([{ field: 'entry_facility_id', message: 'Choose the facility this entry belongs to' }]);
           return;
         }
         path = '/registrations?facility_id=' + encodeURIComponent(fid);
       }
+      const facilityName = fid ? (facSel.selectedOptions[0]?.textContent || '') : '';
       const data = await App.api('POST', path, payload);
-      App.showToast('Registration saved successfully! Client #: ' + (data.data.client_number || 'Visitor'), 'success');
+      const saved = { ...payload, ...(data.data || {}) };
+      form.dataset.saving = '1';
       form.reset();
-      setDefaults();
+      delete form.dataset.saving;
+      // The next client is usually from the same day's register, at the same facility: keep both, and say so
+      setDefaults(payload.visit_date);
+      if (fid && facSel) { facSel.value = fid; facSel._picker?.sync(); }
       setupSkipLogic();
+      showSaved(saved, { facilityName });
+      if (typeof Shell !== 'undefined') Shell.loadTodayBadge(true);
+      document.getElementById('nin')?.focus({ preventScroll: true });
     } catch (err) {
       if (err.errors && err.errors.length > 0) {
         showValidationErrors(err.errors);
-        App.showToast('Please fix the validation errors', 'error');
       } else {
-        App.showToast(err.message || 'Failed to save registration', 'error');
+        // Nothing typed is lost: the form stays as it was
+        EntryNotice.show(`<div class="entry-errors" role="alert">
+          <i class="ph-fill ph-warning-circle fp-icon" aria-hidden="true"></i>
+          <div class="entry-errors__body"><p class="entry-errors__title">This entry wasn’t saved</p>
+          <p class="entry-errors__text">${err.status
+            ? `${App.escapeHtml(String(err.message || 'The server reported a problem').replace(/\.$/, ''))}. Everything you typed is still here: try saving again in a moment.`
+            : `The server couldn’t be reached. Everything you typed is still here. ${navigator.onLine === false ? 'You’re offline: reconnect, then save again.' : 'Check your connection, then save again.'}`}</p></div>
+        </div>`);
       }
     } finally {
       btn.disabled = false;
@@ -643,27 +719,66 @@ function setupFormSubmission() {
   });
 }
 
+/** Names for answers whose control has no <label for> of its own. */
+const FIELD_NAMES = { sex: 'Sex', is_new_user: 'Visit type', age: 'Age', entry_facility_id: 'Reporting facility' };
+
+/** What to focus for an answer: the visible control standing in for a hidden one. */
+function focusTarget(field) {
+  if (field === 'sex') return document.getElementById('sex_f');
+  const el = document.getElementById(field);
+  if (el && el._picker) return el._picker.input;
+  return el;
+}
+
+function fieldName(field) {
+  if (FIELD_NAMES[field]) return FIELD_NAMES[field];
+  const el = document.getElementById(field);
+  const label = el && (document.querySelector(`label[for="${CSS.escape(field)}"]`) || (el._picker && document.querySelector(`label[for="${el._picker.input.id}"]`)));
+  return label ? label.textContent.replace(/\*/g, '').trim() : field.replace(/_/g, ' ');
+}
+
+/**
+ * Server-side validation: each message goes under its field, the section index marks the
+ * sections involved, and a summary above the form lists every problem as a link to its field.
+ */
 function showValidationErrors(errors) {
+  const esc = (v) => App.escapeHtml(v);
   errors.forEach(err => {
-    if (err.field) {
-      const el = document.getElementById(err.field);
-      if (el) {
-        el.classList.add('is-invalid');
-        let feedback = el.parentElement.querySelector('.invalid-feedback');
-        if (!feedback) {
-          feedback = document.createElement('div');
-          feedback.className = 'invalid-feedback';
-          el.parentElement.appendChild(feedback);
-        }
-        feedback.textContent = err.message;
-      }
+    if (!err.field) return;
+    const el = document.getElementById(err.field);
+    if (!el) return;
+    el.classList.add('is-invalid');
+    const host = el._picker ? el._picker.root : el;
+    if (el._picker) el._picker.control.setAttribute('data-invalid', '');
+    let feedback = host.parentElement.querySelector('.invalid-feedback');
+    if (!feedback) {
+      feedback = document.createElement('div');
+      feedback.className = 'invalid-feedback d-block';
+      host.parentElement.appendChild(feedback);
     }
+    feedback.textContent = err.message;
+    const sec = el.closest('.form-section');
+    if (sec) document.querySelector(`.section-index a[data-target="${CSS.escape(sec.id)}"]`)?.setAttribute('data-error', '');
   });
+  const n = errors.length;
+  EntryNotice.show(`<div class="entry-errors" role="alert" tabindex="-1">
+    <i class="ph-fill ph-warning-circle fp-icon" aria-hidden="true"></i>
+    <div class="entry-errors__body">
+      <p class="entry-errors__title">${n === 1 ? 'One answer needs' : n + ' answers need'} attention before this entry can be saved</p>
+      <ul class="entry-errors__list">${errors.map(e => `<li>${focusTarget(e.field)
+        ? `<a href="#${esc(e.field)}" data-goto="${esc(e.field)}">${esc(fieldName(e.field))}</a>: ${esc(e.message)}`
+        : esc(e.message)}</li>`).join('')}</ul>
+    </div>
+  </div>`);
+  document.querySelector('#entryNotice .entry-errors')?.focus({ preventScroll: true });
 }
 
 function clearValidationErrors() {
   document.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
+  document.querySelectorAll('#registrationForm [data-invalid]').forEach(el => el.removeAttribute('data-invalid'));
   document.querySelectorAll('.invalid-feedback').forEach(el => el.remove());
+  document.querySelectorAll('.section-index a[data-error]').forEach(a => a.removeAttribute('data-error'));
+  if (document.querySelector('#entryNotice .entry-errors')) EntryNotice.clear();
 }
 
 /**
@@ -724,6 +839,64 @@ function setupFormChrome() {
   form.addEventListener('change', refresh);
   // 'reset' fires before fields are restored; read them afterwards.
   form.addEventListener('reset', () => setTimeout(() => { syncSexRadios(); refresh(); }, 0));
+
+  /* ---- Notice strip: copy the client number, jump to a field, dismiss ---- */
+  document.getElementById('entryNotice')?.addEventListener('click', async (e) => {
+    const copy = e.target.closest('[data-copy]');
+    if (copy) {
+      const ok = await copyText(copy.dataset.copy);
+      const label = copy.querySelector('span');
+      if (label) { label.textContent = ok ? 'Copied' : 'Couldn’t copy'; setTimeout(() => { label.textContent = 'Copy number'; }, 1800); }
+      return;
+    }
+    if (e.target.closest('[data-dismiss]')) { EntryNotice.clear(); return; }
+    if (e.target.closest('[data-reload]')) { window.location.reload(); return; }
+    const go = e.target.closest('[data-goto]');
+    if (go) {
+      e.preventDefault();
+      const target = focusTarget(go.dataset.goto);
+      if (!target) return;
+      (target.closest('.field, .choice-inline, .form-section') || target).scrollIntoView({ block: 'center' });
+      target.focus({ preventScroll: true });
+    }
+  });
+
+  document.getElementById('visitDateToday')?.addEventListener('click', () => {
+    document.getElementById('visit_date').value = App.localDate();
+    document.getElementById('visit_date_note').hidden = true;
+    document.getElementById('visit_date').focus();
+  });
+  document.getElementById('visit_date')?.addEventListener('change', () => { document.getElementById('visit_date_note').hidden = true; });
+
+  /* ---- Ctrl+Enter (⌘+Enter) saves from any field ---- */
+  if (Shell.isMac) document.querySelectorAll('[data-save-mod]').forEach(k => { k.textContent = '⌘'; });
+  form.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.altKey) {
+      e.preventDefault();
+      form.requestSubmit();
+    }
+  });
+
+  /* ---- Typed answers are not thrown away by accident ---- */
+  let dirty = false;
+  form.addEventListener('input', () => { dirty = true; });
+  form.addEventListener('change', (e) => { if (e.isTrusted) dirty = true; });
+  form.addEventListener('reset', () => {
+    dirty = false;
+    // "Clear" starts over completely; after a save the panel with the client number must stay
+    if (!form.dataset.saving) { clearValidationErrors(); EntryNotice.clear(); setTimeout(() => setDefaults(), 0); }
+  });
+  form.querySelector('button[type="reset"]')?.addEventListener('click', async (e) => {
+    if (!dirty) return;
+    e.preventDefault();
+    const ok = await App.confirm({ title: 'Clear this entry?', body: 'Everything typed for this client will be removed. Saved entries are not affected.', confirm: 'Clear entry', danger: true });
+    if (ok) form.reset();
+  });
+  window.addEventListener('beforeunload', (e) => {
+    if (!dirty) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
 
   syncSexRadios();
   refresh();
