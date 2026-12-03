@@ -9,7 +9,10 @@ import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { AppButton } from '../components/AppButton';
 import { FilterBar, useListFilters } from '../components/FilterBar';
-import { registrationsApi, RegistrationSummary } from '../api/registrations';
+import { ListSource, registrationsApi, RegistrationSummary } from '../api/registrations';
+import { SyncBanner } from '../components/SyncBanner';
+import { useOutboxSignature } from '../offline/useSync';
+import { useIsOnline } from '../offline/network';
 import { facilitiesApi } from '../api/facilities';
 import { useAuthStore } from '../store/authStore';
 import { useOptionSetStore } from '../store/optionSetStore';
@@ -178,6 +181,8 @@ export function SubmissionsScreen() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  /** device: the server could not be reached, so the list is what this phone has kept */
+  const [source, setSource] = useState<ListSource>('server');
   /** Each load is numbered: an answer that arrives after a newer request is ignored */
   const seq = useRef(0);
   /** True from the first successful load: after that a reload keeps the rows on screen */
@@ -222,6 +227,7 @@ export function SubmissionsScreen() {
         }
         hasLoaded.current = true;
         setMeta(res.meta);
+        setSource(res.source);
         setPage(p);
       } catch {
         // A failed "load more" keeps the rows already shown
@@ -245,6 +251,17 @@ export function SubmissionsScreen() {
     }, [load]),
   );
 
+  // Entries waiting on this phone are part of the list: reload when one is added, sent or refused
+  const signature = useOutboxSignature();
+  useEffect(() => {
+    if (hasLoaded.current) load(1);
+  }, [signature]);
+  // Back online after showing the phone's copy: fetch the real list
+  const online = useIsOnline();
+  useEffect(() => {
+    if (online && hasLoaded.current && source === 'device') load(1);
+  }, [online]);
+
   // Another screen (Profile, Home) can open the list with filters already set
   const applied = useRef<number | null>(null);
   useEffect(() => {
@@ -265,7 +282,9 @@ export function SubmissionsScreen() {
   };
 
   const total = meta?.total ?? 0;
-  const countText = meta ? `${total.toLocaleString('en-GB')} ${total === 1 ? 'entry' : 'entries'}${filters.search ? ` matching “${filters.search}”` : ''}` : '';
+  const countText = meta
+    ? `${total.toLocaleString('en-GB')} ${total === 1 ? 'entry' : 'entries'}${source === 'device' ? ' saved on this phone' : ''}${filters.search ? ` matching “${filters.search}”` : ''}`
+    : '';
   const reloading = loading && hasLoaded.current && !refreshing;
 
   return (
@@ -284,6 +303,7 @@ export function SubmissionsScreen() {
           }}
           onOpenFilters={loadFacilities}
         />
+        <SyncBanner style={styles.banner} />
       </View>
 
       {loading && !refreshing && !hasLoaded.current ? (
@@ -339,7 +359,14 @@ export function SubmissionsScreen() {
             ) : undefined
           }
           ListEmptyComponent={
-            filters.narrowed ? (
+            source === 'device' ? (
+              <EmptyState
+                icon="cloud-offline-outline"
+                title={filters.narrowed ? 'Nothing on this phone matches' : 'No entries saved on this phone'}
+                message="While offline, the list shows entries this phone has already loaded or recorded. The rest show when you are back online."
+                action={filters.narrowed ? <AppButton title="Clear filters" variant="secondary" icon="close-circle-outline" onPress={filters.reset} /> : undefined}
+              />
+            ) : filters.narrowed ? (
               <EmptyState
                 icon="funnel-outline"
                 title="No matching submissions"
@@ -367,6 +394,7 @@ const styles = StyleSheet.create({
   dimmed: { opacity: 0.5 },
   countRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.xs, marginBottom: spacing.sm, minHeight: 20 },
   count: { ...typography.bodySmall, ...numeric, color: colors.textSecondary },
+  banner: { marginTop: spacing.md },
   more: { paddingVertical: spacing.lg },
   end: { ...typography.bodySmall, ...numeric, color: colors.textMuted, textAlign: 'center', paddingVertical: spacing.lg },
 });

@@ -111,13 +111,48 @@ type CreateRegistrationInput struct {
 	ReferralNumber string `json:"referral_number"`
 	ReferralReason string `json:"referral_reason"`
 	Remarks        string `json:"remarks"`
+
+	// ClientRef (create only): a UUID the client made up for this entry. Sending the same
+	// value again returns the entry already stored instead of a second one.
+	ClientRef string `json:"client_ref"`
+	// BaseVersion (update only): the version the edit started from. When the entry has
+	// changed since, the update is refused with 409 and the entry as it is now.
+	BaseVersion *int `json:"base_version"`
 }
 
-func (s *RegistrationService) Create(input CreateRegistrationInput, facilityID, userID uuid.UUID, ip, ua string) (*models.FPRegistration, []utils.ErrorDetail) {
+// ErrRegistrationGone answers a repeated create whose entry has been deleted since it was stored.
+var ErrRegistrationGone = errors.New("this entry was deleted after it was saved")
+
+// ConflictError refuses an update made on top of an older version of the entry.
+// Current is the entry as it is now, so the client can merge or ask the user.
+type ConflictError struct {
+	Current *models.FPRegistration
+}
+
+func (e *ConflictError) Error() string {
+	return "This entry was changed by someone else after you opened it."
+}
+
+// Create stores a new entry. When input.ClientRef matches an entry this user already
+// stored, that entry is returned with Replayed set and nothing new is written; when that
+// entry has since been deleted the error is ErrRegistrationGone.
+func (s *RegistrationService) Create(input CreateRegistrationInput, facilityID, userID uuid.UUID, ip, ua string) (*models.FPRegistration, []utils.ErrorDetail, error) {
 	input = sanitizeRegistrationInput(input)
+	var clientRef *uuid.UUID
+	if raw := strings.TrimSpace(input.ClientRef); raw != "" {
+		ref, err := uuid.Parse(raw)
+		if err != nil {
+			return nil, []utils.ErrorDetail{{Field: "client_ref", Message: "client_ref must be a UUID"}}, nil
+		}
+		if prior, err := s.regRepo.FindByClientRef(ref); err == nil {
+			return replayedCreate(prior, userID)
+		}
+		clientRef = &ref
+	}
+
 	errs := s.validateInput(input)
 	if len(errs) > 0 {
-		return nil, errs
+		return nil, errs, nil
 	}
 	visitDate, _ := utils.ParseDate(input.VisitDate)
 	visitDateStr := visitDate.Format("2006-01-02")
@@ -125,7 +160,7 @@ func (s *RegistrationService) Create(input CreateRegistrationInput, facilityID, 
 
 	facility, err := s.facilityRepo.FindByID(facilityID)
 	if err != nil {
-		return nil, []utils.ErrorDetail{{Message: "Facility not found"}}
+		return nil, []utils.ErrorDetail{{Message: "Facility not found"}}, nil
 	}
 
 	tx := s.regRepo.DB().Begin()
@@ -133,7 +168,7 @@ func (s *RegistrationService) Create(input CreateRegistrationInput, facilityID, 
 	serialNum, err := s.regRepo.NextSerialNumber(tx, facilityID, visitDateStr)
 	if err != nil {
 		tx.Rollback()
-		return nil, []utils.ErrorDetail{{Message: "Failed to generate serial number"}}
+		return nil, []utils.ErrorDetail{{Message: "Failed to generate serial number"}}, nil
 	}
 
 	var clientNumber *string
@@ -141,7 +176,7 @@ func (s *RegistrationService) Create(input CreateRegistrationInput, facilityID, 
 		cn, err := s.clientNumRepo.NextClientNumber(tx, facilityID, facility.ClientCodePrefix, visitDate)
 		if err != nil {
 			tx.Rollback()
-			return nil, []utils.ErrorDetail{{Message: "Failed to generate client number"}}
+			return nil, []utils.ErrorDetail{{Message: "Failed to generate client number"}}, nil
 		}
 		clientNumber = &cn
 	}
@@ -153,6 +188,8 @@ func (s *RegistrationService) Create(input CreateRegistrationInput, facilityID, 
 		SerialNumber: serialNum,
 		ClientNumber: clientNumber,
 		IsVisitor:    input.IsVisitor,
+		ClientRef:    clientRef,
+		Version:      1,
 
 		NIN:         input.NIN,
 		Surname:     input.Surname,
@@ -227,31 +264,56 @@ func (s *RegistrationService) Create(input CreateRegistrationInput, facilityID, 
 
 	if err := s.regRepo.Create(tx, &reg); err != nil {
 		tx.Rollback()
-		return nil, []utils.ErrorDetail{{Message: "Failed to save registration"}}
+		// The same entry sent twice at once: the other request stored it first.
+		if clientRef != nil {
+			if prior, ferr := s.regRepo.FindByClientRef(*clientRef); ferr == nil {
+				return replayedCreate(prior, userID)
+			}
+		}
+		return nil, []utils.ErrorDetail{{Message: "Failed to save registration"}}, nil
 	}
 
 	if err := tx.Commit().Error; err != nil {
-		return nil, []utils.ErrorDetail{{Message: "Failed to commit registration"}}
+		return nil, []utils.ErrorDetail{{Message: "Failed to commit registration"}}, nil
 	}
 
 	s.auditSvc.LogChange(&userID, &facilityID, models.AuditCreate,
 		"fp_registration", reg.ID.String(), ip, ua, registrationAuditLabel(&reg), nil, reg)
 
-	return &reg, nil
+	return &reg, nil, nil
 }
 
-func (s *RegistrationService) Update(id uuid.UUID, input CreateRegistrationInput, userID uuid.UUID, ip, ua string) (*models.FPRegistration, []utils.ErrorDetail) {
+// replayedCreate answers a create whose client_ref is already stored.
+func replayedCreate(prior *models.FPRegistration, userID uuid.UUID) (*models.FPRegistration, []utils.ErrorDetail, error) {
+	if prior.CreatedBy != userID {
+		return nil, []utils.ErrorDetail{{Field: "client_ref", Message: "client_ref is already used by another entry"}}, nil
+	}
+	if prior.DeletedAt.Valid {
+		return nil, nil, ErrRegistrationGone
+	}
+	prior.Replayed = true
+	return prior, nil, nil
+}
+
+// Update applies input to the entry. With input.BaseVersion set, an entry that has changed
+// since that version is not touched and the error is a *ConflictError carrying the entry
+// as it is now. Without it the update still never lands on top of a concurrent one.
+func (s *RegistrationService) Update(id uuid.UUID, input CreateRegistrationInput, userID uuid.UUID, ip, ua string) (*models.FPRegistration, []utils.ErrorDetail, error) {
 	existing, err := s.regRepo.FindByID(id)
 	if err != nil {
-		return nil, []utils.ErrorDetail{{Message: "Registration not found"}}
+		return nil, []utils.ErrorDetail{{Message: "Registration not found"}}, nil
+	}
+	if input.BaseVersion != nil && *input.BaseVersion != existing.Version {
+		return nil, nil, &ConflictError{Current: existing}
 	}
 
 	input = sanitizeRegistrationInput(input)
 	errs := s.validateInput(input)
 	if len(errs) > 0 {
-		return nil, errs
+		return nil, errs, nil
 	}
 
+	expected := existing.Version
 	oldJSON, _ := json.Marshal(existing)
 
 	visitDateStr, _ := utils.NormalizeDate(input.VisitDate)
@@ -318,8 +380,17 @@ func (s *RegistrationService) Update(id uuid.UUID, input CreateRegistrationInput
 	existing.ReferralReason = input.ReferralReason
 	existing.Remarks = input.Remarks
 
-	if err := s.regRepo.Update(existing); err != nil {
-		return nil, []utils.ErrorDetail{{Message: "Failed to update registration"}}
+	ok, err := s.regRepo.UpdateVersioned(existing, expected)
+	if err != nil {
+		return nil, []utils.ErrorDetail{{Message: "Failed to update registration"}}, nil
+	}
+	if !ok {
+		// Changed (or deleted) between reading it and writing it
+		current, ferr := s.regRepo.FindByID(id)
+		if ferr != nil {
+			return nil, []utils.ErrorDetail{{Message: "Registration not found"}}, nil
+		}
+		return nil, nil, &ConflictError{Current: current}
 	}
 
 	var oldMap interface{}
@@ -327,7 +398,7 @@ func (s *RegistrationService) Update(id uuid.UUID, input CreateRegistrationInput
 	s.auditSvc.LogChange(&userID, &existing.FacilityID, models.AuditUpdate,
 		"fp_registration", existing.ID.String(), ip, ua, registrationAuditLabel(existing), oldMap, existing)
 
-	return existing, nil
+	return existing, nil, nil
 }
 
 func (s *RegistrationService) GetByID(id uuid.UUID) (*models.FPRegistration, error) {

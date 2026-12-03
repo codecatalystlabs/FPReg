@@ -21,10 +21,11 @@ import { AppButton } from '../components/AppButton';
 import { FormSection, FieldGroup } from '../components/FormSection';
 import { Reveal } from '../components/Reveal';
 import { SavedSheet } from '../components/SavedSheet';
+import { SyncBanner } from '../components/SyncBanner';
 import { useBottomSpace } from '../navigation/tabBarInset';
 import { useOptionSetStore } from '../store/optionSetStore';
 import { useAuthStore } from '../store/authStore';
-import { registrationsApi } from '../api/registrations';
+import { submitCreate } from '../offline/sync';
 import { facilitiesApi } from '../api/facilities';
 import { useAsyncList } from '../utils/useAsyncList';
 import { todayISO } from '../utils/format';
@@ -37,27 +38,12 @@ import {
 import { logger } from '../utils/logger';
 import { colors, contentColumn, haptic, spacing, typography } from '../theme';
 import type { RegistrationInput, OptionSetItem, Facility } from '../types';
-import { AxiosError } from 'axios';
 
 function isRealCalendarDate(v: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
   const [y, m, d] = v.split('-').map(Number);
   const dt = new Date(y, m - 1, d);
   return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
-}
-
-function formatApiError(e: unknown, fallback: string): string {
-  if (e instanceof AxiosError) {
-    const data = e.response?.data as { message?: string; errors?: Array<{ field?: string; message?: string }> } | undefined;
-    if (Array.isArray(data?.errors) && data.errors.length > 0) {
-      const lines = data.errors
-        .map((err) => err?.message)
-        .filter((m): m is string => !!m);
-      if (lines.length > 0) return lines.join('\n');
-    }
-    if (data?.message) return data.message;
-  }
-  return fallback;
 }
 
 const schema = z.object({
@@ -197,8 +183,11 @@ export function NewRegistrationScreen() {
   const [entryFacilityId, setEntryFacilityId] = useState('');
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const bottomSpace = useBottomSpace();
-  /** Set once an entry is saved: the confirmation shows the client number the register assigned */
-  const [saved, setSaved] = useState<{ clientNumber: string } | null>(null);
+  /**
+   * Set once an entry is saved: the confirmation shows the client number the register assigned,
+   * or says the entry is on this phone and gets its number when it is sent (`queued`)
+   */
+  const [saved, setSaved] = useState<{ clientNumber: string; queued: boolean; visitor: boolean; needsSignIn: boolean } | null>(null);
 
   useEffect(() => { fetchSets(); }, []);
 
@@ -373,19 +362,33 @@ export function NewRegistrationScreen() {
         setSubmitting(false);
         return;
       }
-      const result = await registrationsApi.create(
+      const facility = needsFacilityPicker ? districtFacilities.find((f) => f.id === entryFacilityId) : undefined;
+      // Saved on the phone first, then sent if the server can be reached (offline/sync.ts)
+      const outcome = await submitCreate(
         data,
-        needsFacilityPicker ? { facilityId: entryFacilityId } : undefined,
+        needsFacilityPicker
+          ? { facilityId: entryFacilityId, facility: facility && { id: facility.id, name: facility.name, code: facility.code } }
+          : {},
       );
+      if (outcome.kind === 'rejected' || outcome.kind === 'conflict') {
+        // The server refused it: the form keeps everything so it can be corrected
+        const details = outcome.kind === 'rejected' ? outcome.fieldErrors?.map((f) => f.message).join('\n') : '';
+        haptic('error');
+        Alert.alert("Couldn't save the entry", [outcome.kind === 'rejected' ? outcome.message : '', details].filter(Boolean).join('\n\n'));
+        return;
+      }
       // The New entry tab stays mounted, so clear the form before leaving: the next client starts blank
       reset({ ...defaultValues, visit_date: todayISO() });
       scrollRef.current?.scrollTo({ y: 0, animated: false });
-      setSaved({ clientNumber: result.client_number || '' });
+      setSaved(
+        outcome.kind === 'saved'
+          ? { clientNumber: outcome.registration.client_number || '', queued: false, visitor: !!outcome.registration.is_visitor, needsSignIn: false }
+          : { clientNumber: '', queued: true, visitor: !!data.is_visitor, needsSignIn: outcome.needsSignIn },
+      );
     } catch (e) {
-      const fallback = 'Check your connection and try again. Nothing you entered has been lost.';
-      const msg = formatApiError(e, fallback);
+      // Only reached when the phone itself could not store the entry
       haptic('error');
-      Alert.alert("Couldn't save the entry", msg);
+      Alert.alert("Couldn't save the entry", 'It could not be stored on this phone. Nothing you entered has been lost; try saving again.');
       logger.error('Registration', 'Create failed', e);
     } finally {
       setSubmitting(false);
@@ -411,6 +414,8 @@ export function NewRegistrationScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <View style={contentColumn}>
+
+        <SyncBanner style={styles.banner} />
 
         {needsFacilityPicker && (
           <FormSection title="Reporting facility" icon="business" subtitle="The entry is saved under this facility">
@@ -811,9 +816,17 @@ export function NewRegistrationScreen() {
 
       <SavedSheet
         visible={!!saved}
-        title="Entry saved"
+        title={saved?.queued ? 'Saved on this phone' : 'Entry saved'}
         clientNumber={saved?.clientNumber}
-        message="Recorded as a visitor, without a client number."
+        pending={!!saved?.queued}
+        visitor={!!saved?.visitor}
+        message={
+          saved?.queued
+            ? saved.needsSignIn
+              ? 'Your session has ended. Sign in again and it is sent then.'
+              : 'It is sent by itself as soon as the phone can reach the server.'
+            : 'Recorded as a visitor, without a client number.'
+        }
         onDone={() => {
           setSaved(null);
           nav.goBack();
@@ -833,4 +846,5 @@ const styles = StyleSheet.create({
   fieldCell: { flex: 1, minWidth: 0 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   helperText: { ...typography.bodySmall, color: colors.textMuted },
+  banner: { marginBottom: spacing.md },
 });

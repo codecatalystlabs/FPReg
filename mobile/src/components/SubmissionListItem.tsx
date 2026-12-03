@@ -85,7 +85,11 @@ export function SubmissionListItem({ item, onPress, showFacility, grouped, last,
   const date = hideDate ? '' : formatDate(item.visit_date);
   const methods = methodsGiven(item);
   const method = methods.length > 1 ? `${methods[0]} +${methods.length - 1}` : methods[0];
-  const serial = item.serial_number != null ? String(item.serial_number) : '';
+  // Entries waiting on this phone have no serial or client number until the server stores them
+  const local = item._local;
+  const unsent = local?.kind === 'create';
+  const serial = !unsent && item.serial_number != null ? String(item.serial_number) : '';
+  const syncTag = local ? localTag(local.kind, local.status) : null;
 
   // The arrow leans the way the tap will take you
   const lean = useSharedValue(0);
@@ -97,7 +101,8 @@ export function SubmissionListItem({ item, onPress, showFacility, grouped, last,
   const spoken = [
     serial && `Entry ${serial}`,
     name || 'Name not recorded',
-    item.client_number ? `client number ${item.client_number.split('').join(' ')}` : 'Visitor',
+    unsent ? (item.is_visitor ? 'Visitor' : 'no client number yet') : item.client_number ? `client number ${item.client_number.split('').join(' ')}` : 'Visitor',
+    syncTag?.spoken,
     tone.spoken,
     methods.join(', '),
     date,
@@ -150,11 +155,21 @@ export function SubmissionListItem({ item, onPress, showFacility, grouped, last,
         </Text>
 
         <View style={styles.tags}>
-          <View style={styles.idTag}>
-            <Text style={styles.idText} numberOfLines={1}>
-              {item.client_number || 'Visitor'}
-            </Text>
-          </View>
+          {syncTag && (
+            <View style={[styles.syncTag, { backgroundColor: syncTag.bg }]}>
+              <Ionicons name={syncTag.icon} size={12} color={syncTag.ink} />
+              <Text style={[styles.syncText, { color: syncTag.ink }]} numberOfLines={1}>
+                {syncTag.label}
+              </Text>
+            </View>
+          )}
+          {(!unsent || item.is_visitor) && (
+            <View style={styles.idTag}>
+              <Text style={styles.idText} numberOfLines={1}>
+                {item.client_number || 'Visitor'}
+              </Text>
+            </View>
+          )}
           {!!method && (
             <View style={styles.methodTag}>
               <Ionicons name="medkit" size={12} color={colors.primaryText} />
@@ -187,6 +202,26 @@ export function SubmissionListItem({ item, onPress, showFacility, grouped, last,
       </Animated.View>
     </PressableScale>
   );
+}
+
+/** The tag on an entry, or changes, waiting on this phone. Colour is backed by the words. */
+function localTag(kind: 'create' | 'update', status: string) {
+  if (status === 'pending') {
+    return {
+      label: kind === 'create' ? 'Not sent yet' : 'Changes not sent',
+      spoken: kind === 'create' ? 'saved on this phone, not sent yet' : 'changes saved on this phone, not sent yet',
+      icon: 'cloud-upload-outline' as const,
+      bg: colors.warningLight,
+      ink: colors.warningText,
+    };
+  }
+  return {
+    label: status === 'conflict' ? 'Choose values' : 'Needs attention',
+    spoken: status === 'conflict' ? 'changed elsewhere too, choose which values to keep' : 'not accepted by the server, needs attention',
+    icon: 'alert-circle-outline' as const,
+    bg: colors.dangerLight,
+    ink: colors.dangerText,
+  };
 }
 
 function Fact({ icon, text }: { icon?: keyof typeof Ionicons.glyphMap; text: string }) {
@@ -233,6 +268,16 @@ const styles = StyleSheet.create({
   tags: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 6 },
   idTag: { maxWidth: '100%', paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radii.sm, backgroundColor: colors.bg },
   idText: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18, letterSpacing: 0.5, ...numeric, color: colors.textStrong },
+  syncTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    maxWidth: '100%',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: radii.full,
+  },
+  syncText: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 18, flexShrink: 1 },
   methodTag: {
     flexDirection: 'row',
     alignItems: 'center',

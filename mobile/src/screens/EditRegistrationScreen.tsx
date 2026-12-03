@@ -22,13 +22,16 @@ import { FormSkeleton } from '../components/SkeletonLayouts';
 import { ErrorState } from '../components/ErrorState';
 import { useOptionSetStore } from '../store/optionSetStore';
 import { registrationsApi } from '../api/registrations';
+import { submitEdit } from '../offline/sync';
+import { regToInput } from '../offline/merge';
+import { isOfflineFailure } from '../offline/errors';
+import { SyncBanner } from '../components/SyncBanner';
 import { formatOptionalNumberDisplay } from '../utils/numberInput';
 import { AGE_GROUPS, ageGroupForAge } from '../constants';
 import { logger } from '../utils/logger';
 import { colors, contentColumn, haptic, spacing } from '../theme';
 import type { FPRegistration, RegistrationInput, OptionSetItem } from '../types';
 import type { MainStackParamList } from '../navigation/MainNavigator';
-import { AxiosError } from 'axios';
 
 type RouteP = RouteProp<MainStackParamList, 'EditRegistration'>;
 
@@ -42,62 +45,6 @@ function toOptions(items: OptionSetItem[]) {
     }));
 }
 
-function regToInput(reg: FPRegistration): RegistrationInput {
-  return {
-    visit_date: reg.visit_date, is_visitor: reg.is_visitor, nin: reg.nin || '',
-    surname: reg.surname, given_name: reg.given_name, phone_number: reg.phone_number || '',
-    village: reg.village || '', parish: reg.parish || '', subcounty: reg.subcounty || '',
-    district: reg.district || '', sex: reg.sex,
-    // The group is what is edited. An exact age recorded earlier is kept by the server while the group stays the same
-    age_group: reg.age_group || ageGroupForAge(reg.age), age: 0,
-    is_new_user: reg.is_new_user, is_revisit: reg.is_revisit,
-    previous_method: reg.previous_method || '', hts_code: reg.hts_code || '',
-    counseling_individual: reg.counseling_individual, counseling_as_couple: reg.counseling_as_couple,
-    counseling_om: reg.counseling_om, counseling_se: reg.counseling_se,
-    counseling_wd: reg.counseling_wd, counseling_ms: reg.counseling_ms,
-    is_switching: reg.is_switching, switching_reason: reg.switching_reason || '',
-    pills_coc_cycles: reg.pills_coc_cycles, pills_pop_cycles: reg.pills_pop_cycles,
-    pills_ecp_pieces: reg.pills_ecp_pieces, condoms_male_units: reg.condoms_male_units,
-    condoms_female_units: reg.condoms_female_units,
-    injectable_dmpa_im_doses: reg.injectable_dmpa_im_doses,
-    injectable_dmpa_sc_pa_doses: reg.injectable_dmpa_sc_pa_doses,
-    injectable_dmpa_sc_si_doses: reg.injectable_dmpa_sc_si_doses,
-    implant_3_years: reg.implant_3_years, implant_5_years: reg.implant_5_years,
-    iud_copper_t: reg.iud_copper_t, iud_hormonal_3_years: reg.iud_hormonal_3_years,
-    iud_hormonal_5_years: reg.iud_hormonal_5_years,
-    tubal_ligation: reg.tubal_ligation, vasectomy: reg.vasectomy,
-    fam_standard_days: reg.fam_standard_days, fam_lam: reg.fam_lam, fam_two_day: reg.fam_two_day,
-    postpartum_fp_timing: reg.postpartum_fp_timing || '',
-    post_abortion_fp_timing: reg.post_abortion_fp_timing || '',
-    implant_removal_reason: reg.implant_removal_reason || '',
-    implant_removal_timing: reg.implant_removal_timing || '',
-    iud_removal_reason: reg.iud_removal_reason || '',
-    iud_removal_timing: reg.iud_removal_timing || '',
-    side_effects: reg.side_effects || '',
-    cervical_screening_method: reg.cervical_screening_method || '',
-    cervical_cancer_status: reg.cervical_cancer_status || '',
-    cervical_cancer_treatment: reg.cervical_cancer_treatment || '',
-    breast_cancer_screening: reg.breast_cancer_screening || '',
-    screened_for_sti: reg.screened_for_sti ?? null,
-    referral_number: reg.referral_number || '', referral_reason: reg.referral_reason || '',
-    remarks: reg.remarks || '',
-  };
-}
-
-function formatApiError(e: unknown, fallback: string): string {
-  if (e instanceof AxiosError) {
-    const data = e.response?.data as { message?: string; errors?: Array<{ field?: string; message?: string }> } | undefined;
-    if (Array.isArray(data?.errors) && data.errors.length > 0) {
-      const lines = data.errors
-        .map((err) => err?.message)
-        .filter((m): m is string => !!m);
-      if (lines.length > 0) return lines.join('\n');
-    }
-    if (data?.message) return data.message;
-  }
-  return fallback;
-}
-
 export function EditRegistrationScreen() {
   const { params } = useRoute<RouteP>();
   const nav = useNavigation();
@@ -105,17 +52,18 @@ export function EditRegistrationScreen() {
   const fetchSets = useOptionSetStore((s) => s.fetchAll);
   const [reg, setReg] = useState<FPRegistration | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<'offline' | 'other' | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     fetchSets();
     (async () => {
       try {
+        // Offline this is the copy kept on the phone, with any unsent changes laid over it
         const data = await registrationsApi.getById(params.id);
         setReg(data);
-      } catch {
-        setError(true);
+      } catch (e) {
+        setError(isOfflineFailure(e) ? 'offline' : 'other');
       } finally {
         setLoading(false);
       }
@@ -123,7 +71,18 @@ export function EditRegistrationScreen() {
   }, [params.id, fetchSets]);
 
   if (loading) return <FormSkeleton />;
-  if (error || !reg) return <ErrorState title="Couldn't load this entry" message="Go back and open it again when you have a connection." />;
+  if (error || !reg) {
+    return (
+      <ErrorState
+        title="Couldn't load this entry"
+        message={
+          error === 'offline'
+            ? 'This entry is not saved on this phone. Open it again when you are back online.'
+            : 'Go back and open it again.'
+        }
+      />
+    );
+  }
 
   return <EditForm reg={reg} sets={sets} submitting={submitting} setSubmitting={setSubmitting} nav={nav} />;
 }
@@ -215,16 +174,50 @@ function EditForm({
 
     setSubmitting(true);
     try {
-      await registrationsApi.update(reg.id, data);
-      haptic('success');
-      Alert.alert('Entry updated', 'Your changes have been saved.', [
-        { text: 'OK', onPress: () => nav.goBack() },
-      ]);
+      // Saved on the phone first, then sent if the server can be reached (offline/sync.ts)
+      const outcome = await submitEdit(reg, data);
+      switch (outcome.kind) {
+        case 'saved':
+          haptic('success');
+          Alert.alert(
+            'Entry updated',
+            outcome.merged
+              ? 'Your changes have been saved. Changes someone else made to other fields meanwhile were kept too.'
+              : 'Your changes have been saved.',
+            [{ text: 'OK', onPress: () => nav.goBack() }],
+          );
+          break;
+        case 'queued':
+          haptic('success');
+          Alert.alert(
+            'Saved on this phone',
+            outcome.needsSignIn
+              ? 'Your session has ended. Sign in again and your changes are sent then.'
+              : 'Your changes are sent by themselves as soon as the phone can reach the server.',
+            [{ text: 'OK', onPress: () => nav.goBack() }],
+          );
+          break;
+        case 'conflict':
+          haptic('warning');
+          Alert.alert(
+            'Someone else changed this entry',
+            'They changed some of the same fields while you were editing. Your changes are kept on this phone until you choose which values to keep.',
+            [
+              { text: 'Later', style: 'cancel', onPress: () => nav.goBack() },
+              { text: 'Choose now', onPress: () => nav.navigate('Sync') },
+            ],
+          );
+          break;
+        case 'rejected':
+          haptic('error');
+          Alert.alert(
+            "Couldn't save your changes",
+            [outcome.message, outcome.fieldErrors?.map((f) => f.message).join('\n')].filter(Boolean).join('\n\n'),
+          );
+          break;
+      }
     } catch (e) {
-      const fallback = 'Check your connection and try again. Your changes are still on this screen.';
-      const msg = formatApiError(e, fallback);
-      haptic('error');
-      Alert.alert("Couldn't save your changes", msg);
+      Alert.alert("Couldn't save your changes", 'They could not be stored on this phone. Your changes are still on this screen; try again.');
       logger.error('Registration', 'Update failed', e);
     } finally {
       setSubmitting(false);
@@ -235,6 +228,7 @@ function EditForm({
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Reveal rise={6} style={contentColumn}>
+        <SyncBanner style={styles.banner} />
         <FormSection title="Visit information" icon="calendar">
           <Controller control={control} name="visit_date" render={({ field }) => (
             <AppDatePicker label="Visit date" value={field.value} onChange={field.onChange} required />
@@ -352,4 +346,5 @@ const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: colors.bg },
   container: { flex: 1, backgroundColor: colors.bg },
   content: { padding: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xxxl },
+  banner: { marginBottom: spacing.md },
 });

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 
@@ -93,7 +94,11 @@ func (h *RegistrationHandler) canAccessRegistration(c *gin.Context, reg *models.
 // @Security     BearerAuth
 // @Param        facility_id query string false "Facility ID (required for district_biostatistician)"
 // @Param        body body service.CreateRegistrationInput true "Registration data"
+// @Description  Send a client_ref (a UUID made up by the client) to make the request safe to repeat:
+// @Description  the same client_ref again returns the stored entry with 200 and replayed=true.
 // @Success      201  {object} utils.APIResponse
+// @Success      200  {object} utils.APIResponse "Repeated request: the entry already stored"
+// @Failure      410  {object} utils.APIError "Repeated request for an entry deleted since"
 // @Failure      422  {object} utils.APIError
 // @Router       /api/v1/registrations [post]
 func (h *RegistrationHandler) Create(c *gin.Context) {
@@ -119,9 +124,17 @@ func (h *RegistrationHandler) Create(c *gin.Context) {
 	ip := utils.GetClientIP(c)
 	ua := c.GetHeader("User-Agent")
 
-	reg, errs := h.regSvc.Create(input, facilityID, userID, ip, ua)
+	reg, errs, err := h.regSvc.Create(input, facilityID, userID, ip, ua)
+	if errors.Is(err, service.ErrRegistrationGone) {
+		utils.RespondError(c, http.StatusGone, "This entry was saved earlier and has since been deleted.")
+		return
+	}
 	if errs != nil {
 		utils.RespondValidationError(c, errs)
+		return
+	}
+	if reg.Replayed {
+		utils.RespondOK(c, reg)
 		return
 	}
 	utils.RespondCreated(c, reg)
@@ -376,7 +389,10 @@ func (h *RegistrationHandler) GetByID(c *gin.Context) {
 // @Security     BearerAuth
 // @Param        id path string true "Registration ID"
 // @Param        body body service.CreateRegistrationInput true "Updated data"
+// @Description  Send base_version (the version the edit started from) to have the update refused
+// @Description  with 409 when the entry has changed since; the 409 body's data is the entry as it is now.
 // @Success      200  {object} utils.APIResponse
+// @Failure      409  {object} utils.APIResponse "Changed since base_version; data holds the current entry"
 // @Router       /api/v1/registrations/{id} [put]
 func (h *RegistrationHandler) Update(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
@@ -405,7 +421,12 @@ func (h *RegistrationHandler) Update(c *gin.Context) {
 	ip := utils.GetClientIP(c)
 	ua := c.GetHeader("User-Agent")
 
-	updated, errs := h.regSvc.Update(id, input, userID, ip, ua)
+	updated, errs, err := h.regSvc.Update(id, input, userID, ip, ua)
+	var conflict *service.ConflictError
+	if errors.As(err, &conflict) {
+		utils.RespondConflict(c, conflict.Error(), conflict.Current)
+		return
+	}
 	if errs != nil {
 		utils.RespondValidationError(c, errs)
 		return

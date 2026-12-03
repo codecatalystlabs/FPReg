@@ -61,6 +61,12 @@ func RespondValidationError(c *gin.Context, errors []ErrorDetail) {
 	c.Abort()
 }
 
+// RespondConflict refuses a write made on top of stale data. data is the record as it is now.
+func RespondConflict(c *gin.Context, msg string, data interface{}) {
+	c.JSON(http.StatusConflict, APIResponse{Success: false, Message: msg, Data: data})
+	c.Abort()
+}
+
 func RespondUnauthorized(c *gin.Context, msg string) {
 	if msg == "" {
 		msg = "Unauthorized"

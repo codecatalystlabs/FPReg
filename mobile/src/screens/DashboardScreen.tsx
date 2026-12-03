@@ -15,6 +15,9 @@ import { useBottomSpace } from '../navigation/tabBarInset';
 import { useAuthStore } from '../store/authStore';
 import { useOptionSetStore } from '../store/optionSetStore';
 import { registrationsApi } from '../api/registrations';
+import { SyncBanner } from '../components/SyncBanner';
+import { useOutboxSignature } from '../offline/useSync';
+import { useIsOnline } from '../offline/network';
 import { canCreateRegistration, canManageUsers } from '../utils/permissions';
 import { navigateToMainStack } from '../navigation/navigationHelpers';
 import { formatDate, roleLabel, todayISO } from '../utils/format';
@@ -34,6 +37,8 @@ export function DashboardScreen() {
   const [todayNew, setTodayNew] = useState(0);
   const [todayRevisit, setTodayRevisit] = useState(0);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  /** Offline, Today counts what this phone has: entries recorded elsewhere are missing */
+  const [fromPhone, setFromPhone] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
@@ -45,6 +50,7 @@ export function DashboardScreen() {
       setTodayTotal(res.meta.total);
       setTodayNew(res.items.filter((r) => r.is_new_user).length);
       setTodayRevisit(res.items.filter((r) => r.is_revisit).length);
+      setFromPhone(res.source === 'device');
       setStatus('ready');
     } catch {
       // Keep numbers already on screen; only an empty dashboard turns into the error state
@@ -57,6 +63,17 @@ export function DashboardScreen() {
       load();
     }, [load]),
   );
+
+  // An entry saved on this phone, sent or refused changes today's numbers
+  const signature = useOutboxSignature();
+  useEffect(() => {
+    if (status === 'ready') load();
+  }, [signature]);
+  // Back online: replace what the phone had with the server's numbers
+  const online = useIsOnline();
+  useEffect(() => {
+    if (online && (fromPhone || status === 'error')) load();
+  }, [online]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -94,6 +111,9 @@ export function DashboardScreen() {
           </Text>
         </View>
 
+        {/* Offline, entries waiting to send, or something that needs attention */}
+        <SyncBanner />
+
         {/* Unsent monthly reports, on a reminder day (district biostatisticians only) */}
         <HomeReminders />
 
@@ -120,7 +140,11 @@ export function DashboardScreen() {
           {status === 'ready' && todayTotal === 0 && (
             <Reveal rise={0} style={styles.todayMessage}>
               <Text style={styles.todayText}>
-                {canCreate ? 'No visits recorded yet today. Start with the first client.' : 'No visits recorded yet today.'}
+                {fromPhone
+                  ? 'No visits for today on this phone. Visits recorded on other devices show when you are back online.'
+                  : canCreate
+                    ? 'No visits recorded yet today. Start with the first client.'
+                    : 'No visits recorded yet today.'}
               </Text>
               {canCreate && (
                 <AppButton title="New entry" variant="onPrimary" icon="add" onPress={newEntry} style={styles.todayAction} />
@@ -130,6 +154,9 @@ export function DashboardScreen() {
 
           {status === 'ready' && todayTotal > 0 && (
             <TodayFigures total={todayTotal} newUsers={todayNew} revisits={todayRevisit} />
+          )}
+          {status === 'ready' && todayTotal > 0 && fromPhone && (
+            <Text style={styles.todayNote}>Counted from this phone while offline. Visits recorded on other devices are not included.</Text>
           )}
         </View>
 
@@ -285,6 +312,7 @@ const styles = StyleSheet.create({
   todayDate: { ...typography.label, ...numeric, color: colors.textInverse },
   todayMessage: { alignItems: 'flex-start', gap: spacing.md },
   todayText: { ...typography.bodyLarge, color: colors.textInverse, maxWidth: 320 },
+  todayNote: { ...typography.bodySmall, color: colors.textInverse },
   todayAction: { alignSelf: 'flex-start' },
   todayCount: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: spacing.md },
   todayNum: { ...typography.display, fontSize: 44, lineHeight: 48, letterSpacing: -1.2, color: colors.textInverse },

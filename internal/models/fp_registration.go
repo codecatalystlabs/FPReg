@@ -79,6 +79,16 @@ type FPRegistration struct {
 	CreatedBy  uuid.UUID `gorm:"type:uuid;not null;index" json:"created_by"`
 	Creator    User      `gorm:"foreignKey:CreatedBy" json:"creator,omitempty"`
 
+	// Offline sync (mobile app). ClientRef is the id the phone gave an entry when it saved
+	// it; sending the same entry again (say after the first answer was lost) returns the
+	// stored row instead of recording the visit twice. Version goes up by one on every
+	// change; an edit sends the version it started from and is refused with 409 when the
+	// entry has changed since.
+	ClientRef *uuid.UUID `gorm:"type:uuid;uniqueIndex" json:"client_ref,omitempty"`
+	Version   int        `gorm:"not null;default:1" json:"version"`
+	// Replayed is set on the answer to a create that matched an entry already stored.
+	Replayed bool `gorm:"-" json:"replayed,omitempty"`
+
 	// Column 1 – Serial number (resets monthly)
 	VisitDate    Date `gorm:"type:date;not null;index" json:"visit_date"`
 	SerialNumber int  `gorm:"not null" json:"serial_number"`

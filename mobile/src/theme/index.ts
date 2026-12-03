@@ -29,6 +29,7 @@ export const colors = {
   primaryPressed: '#0556db',
   primaryDark: '#0645b0',
   primaryLight: '#ebf3ff',
+  primaryLightPressed: '#dbe9ff',
   /** Blue for text and icons on white or on primaryLight (5.9:1 on white) */
   primaryText: '#0556db',
 
@@ -62,9 +63,11 @@ export const colors = {
   // Status
   success: '#1b7f45',
   successLight: '#e3f4e9',
+  successLightPressed: '#d0ebda',
   successText: '#166b3a',
   warning: '#e9a20b',
   warningLight: '#fdf1d3',
+  warningLightPressed: '#fae5b3',
   warningText: '#7a4e00',
   danger: '#c81e3a',
   dangerLight: '#fde8ec',

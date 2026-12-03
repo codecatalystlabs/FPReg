@@ -19,8 +19,12 @@ interface Props {
   title: string;
   /** The number the register has just assigned. Empty for a visitor. */
   clientNumber?: string;
-  /** Shown instead of a client number */
+  /** Shown instead of a client number, or under the "given when sent" note when `pending` */
   message?: string;
+  /** Saved on this phone, not on the server yet: the number comes when it is sent */
+  pending?: boolean;
+  /** With `pending`: a visitor, who gets no client number at all */
+  visitor?: boolean;
   onDone: () => void;
   /** Stay on the blank form for the next client */
   onAnother?: () => void;
@@ -31,7 +35,7 @@ interface Props {
  * exists for, so the number is set down one character at a time, large and in lining
  * digits, where it can be read out or copied onto the client's card.
  */
-export function SavedSheet({ visible, title, clientNumber, message, onDone, onAnother }: Props) {
+export function SavedSheet({ visible, title, clientNumber, message, pending, visitor, onDone, onAnother }: Props) {
   const reduced = useReducedMotion();
   const shown = useSharedValue(0);
   const ring = useSharedValue(0);
@@ -45,7 +49,11 @@ export function SavedSheet({ visible, title, clientNumber, message, onDone, onAn
     haptic('success');
     // Spoken as well as shown: the number is read out digit by digit
     AccessibilityInfo.announceForAccessibility(
-      clientNumber ? `${title}. Client number ${clientNumber.split('').join(' ')}` : `${title}. ${message ?? ''}`,
+      clientNumber
+        ? `${title}. Client number ${clientNumber.split('').join(' ')}`
+        : pending && !visitor
+          ? `${title}. The client number is given when it is sent. ${message ?? ''}`
+          : `${title}. ${message ?? ''}`,
     );
     shown.value = reduced ? withTiming(1, { duration: duration.fast }) : withSpring(1, springs.settle);
     ring.value = withDelay(180, withTiming(1, { duration: 720, easing: easing.out }));
@@ -69,11 +77,12 @@ export function SavedSheet({ visible, title, clientNumber, message, onDone, onAn
         <Animated.View style={[StyleSheet.absoluteFill, styles.scrim, scrim]} />
         <Animated.View style={[styles.card, card]} accessibilityViewIsModal>
           <View style={styles.mark} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <Animated.View style={[styles.ring, ringStyle]} />
-            <View style={styles.disc}>
+            <Animated.View style={[styles.ring, pending && styles.ringPending, ringStyle]} />
+            {/* Blue and an upload mark while it is on this phone; green and a tick once the server has it */}
+            <View style={[styles.disc, pending && styles.discPending]}>
               {visible && (
                 <Animated.View entering={ZoomIn.delay(120).springify(380).dampingRatio(0.6)}>
-                  <Ionicons name="checkmark" size={34} color={colors.textInverse} />
+                  <Ionicons name={pending ? 'cloud-upload-outline' : 'checkmark'} size={pending ? 32 : 34} color={colors.textInverse} />
                 </Animated.View>
               )}
             </View>
@@ -96,8 +105,16 @@ export function SavedSheet({ visible, title, clientNumber, message, onDone, onAn
                 ))}
               </View>
             </View>
+          ) : pending && !visitor ? (
+            <>
+              <View style={styles.numberBlock} accessible accessibilityLabel="Client number: given when it is sent">
+                <Text style={styles.numberLabel}>Client number</Text>
+                <Text style={styles.numberPending}>Given when it is sent</Text>
+              </View>
+              {!!message && <Text style={styles.message}>{message}</Text>}
+            </>
           ) : (
-            !!message && <Text style={styles.message}>{message}</Text>
+            !!message && <Text style={styles.message}>{pending ? `Recorded as a visitor. ${message}` : message}</Text>
           )}
 
           <View style={styles.actions}>
@@ -126,6 +143,7 @@ const styles = StyleSheet.create({
   },
   mark: { width: 72, height: 72, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.lg },
   ring: { position: 'absolute', width: 72, height: 72, borderRadius: radii.full, backgroundColor: colors.success },
+  ringPending: { backgroundColor: colors.primary },
   disc: {
     width: 72,
     height: 72,
@@ -134,6 +152,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  discPending: { backgroundColor: colors.primary },
   title: { ...typography.h2, color: colors.text, textAlign: 'center' },
   numberBlock: {
     alignSelf: 'stretch',
@@ -147,6 +166,7 @@ const styles = StyleSheet.create({
   numberLabel: { ...typography.bodySmallMedium, color: colors.textMuted },
   number: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', marginTop: spacing.xs },
   numberChar: { fontFamily: fonts.bold, fontSize: 26, lineHeight: 34, letterSpacing: 0.6, ...numeric, color: colors.text },
+  numberPending: { fontFamily: fonts.semibold, fontSize: 18, lineHeight: 26, color: colors.textSecondary, marginTop: spacing.xs },
   message: { ...typography.body, color: colors.textSecondary, textAlign: 'center', marginTop: spacing.sm, maxWidth: 300 },
   actions: { alignSelf: 'stretch', gap: spacing.md, marginTop: spacing.xl },
 });

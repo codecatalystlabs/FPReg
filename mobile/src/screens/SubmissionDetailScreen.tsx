@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, View, Text, StyleSheet, Alert } from 'react-native';
-import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
+import { RouteProp, useFocusEffect, useRoute, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,11 +11,16 @@ import { Reveal } from '../components/Reveal';
 import { DetailSkeleton } from '../components/SkeletonLayouts';
 import { ErrorState } from '../components/ErrorState';
 import { registrationsApi } from '../api/registrations';
+import { isOfflineFailure } from '../offline/errors';
+import { isOnline, useIsOnline } from '../offline/network';
+import { discardItem } from '../offline/sync';
+import { pendingUpdateFor } from '../offline/outbox';
+import { agoText, useOutboxSignature } from '../offline/useSync';
 import { useOptionSetStore } from '../store/optionSetStore';
 import { useAuthStore } from '../store/authStore';
 import { canEditRegistration, canDeleteRegistration } from '../utils/permissions';
 import { formatDate, fullName } from '../utils/format';
-import { colors, contentColumn, fonts, numeric, spacing, typography } from '../theme';
+import { colors, contentColumn, fonts, haptic, numeric, radii, spacing, typography } from '../theme';
 import type { FPRegistration } from '../types';
 import type { MainStackParamList } from '../navigation/MainNavigator';
 
@@ -32,32 +37,76 @@ export function SubmissionDetailScreen() {
   const getLabel = useOptionSetStore((s) => s.getLabelByCode);
   const [reg, setReg] = useState<FPRegistration | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<'offline' | 'other' | null>(null);
+  const loaded = useRef(false);
 
-  const load = async () => {
-    setLoading(true);
-    setError(false);
+  // A reload keeps the entry on screen; only the first load shows the skeleton
+  const load = useCallback(async () => {
+    if (!loaded.current) setLoading(true);
+    setError(null);
     try {
+      // Offline: the copy kept on this phone. An entry recorded here and sent since is followed to its server id.
       const data = await registrationsApi.getById(params.id);
       setReg(data);
-    } catch {
-      setError(true);
+      loaded.current = true;
+    } catch (e) {
+      if (!loaded.current) setError(isOfflineFailure(e) ? 'offline' : 'other');
     } finally {
       setLoading(false);
     }
-  };
+  }, [params.id]);
 
-  useEffect(() => { load(); }, [params.id]);
+  // Fresh each time it comes into view (after an edit), and whenever something waiting changes (sent, refused)
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+  const signature = useOutboxSignature();
+  const online = useIsOnline();
+  useEffect(() => {
+    if (loaded.current) load();
+  }, [signature]);
+  // Back online while showing the phone's copy: fetch the current entry
+  useEffect(() => {
+    if (online && reg?._cachedAt) load();
+  }, [online]);
 
   if (loading) return <DetailSkeleton />;
-  if (error || !reg) return <ErrorState title="Couldn't load this entry" onRetry={load} />;
+  if (error || !reg) {
+    return (
+      <ErrorState
+        title="Couldn't load this entry"
+        message={error === 'offline' ? 'This entry is not saved on this phone. Open it again when you are back online.' : undefined}
+        onRetry={load}
+      />
+    );
+  }
 
   const val = (v?: string | number | null) => (v != null && v !== '') ? String(v) : NONE;
   const name = fullName(reg.surname, reg.given_name);
   const canEdit = !!user && canEditRegistration(user.role);
-  const canDelete = !!user && canDeleteRegistration(user.role);
+  const unsent = reg._local?.kind === 'create';
+  // An entry not sent yet can be discarded by whoever recorded it; a stored one needs the delete permission
+  const canDelete = !!user && (unsent ? reg.created_by === user.id : canDeleteRegistration(user.role));
+
+  const handleDiscard = () => {
+    Alert.alert('Discard this entry?', 'It has not been sent, so the visit will not be recorded anywhere.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Discard entry',
+        style: 'destructive',
+        onPress: async () => {
+          haptic('warning');
+          await discardItem(reg._local!.outboxId);
+          nav.goBack();
+        },
+      },
+    ]);
+  };
+
+  const offlineDelete = () =>
+    Alert.alert('Deleting needs a connection', 'An entry can only be deleted while the phone can reach the server. Try again when you are back online.');
 
   const handleDelete = () => {
+    if (unsent) return handleDiscard();
+    if (!isOnline()) return offlineDelete();
     Alert.alert(
       'Delete this entry?',
       `The register entry for ${name || reg.client_number || 'this client'} will be removed.`,
@@ -69,9 +118,13 @@ export function SubmissionDetailScreen() {
           onPress: async () => {
             try {
               await registrationsApi.remove(reg.id);
+              // Unsent changes to a deleted entry can never be saved
+              const waiting = pendingUpdateFor(reg.id);
+              if (waiting) await discardItem(waiting.id);
               nav.goBack();
-            } catch {
-              Alert.alert("Couldn't delete the entry", 'Check your connection and try again.');
+            } catch (e) {
+              if (isOfflineFailure(e)) offlineDelete();
+              else Alert.alert("Couldn't delete the entry", 'The server refused it. Try again, or ask an administrator.');
             }
           },
         },
@@ -86,6 +139,8 @@ export function SubmissionDetailScreen() {
     >
       {/* The entry resolves out of its skeleton: one short fade, not a sequence */}
       <Reveal rise={6} style={contentColumn}>
+        <EntrySyncNotice reg={reg} onFix={() => nav.navigate('EditRegistration', { id: params.id })} onReview={() => nav.navigate('Sync')} />
+
         {/* Who and when */}
         <AppCard>
           <View style={styles.idHead}>
@@ -99,8 +154,8 @@ export function SubmissionDetailScreen() {
             />
           </View>
           <View style={styles.facts}>
-            <Fact label="Client number" value={reg.client_number || 'Visitor'} />
-            <Fact label="Serial number" value={String(reg.serial_number)} />
+            <Fact label="Client number" value={unsent ? (reg.is_visitor ? 'Visitor' : 'Given when sent') : reg.client_number || 'Visitor'} />
+            <Fact label="Serial number" value={unsent ? NONE : String(reg.serial_number)} />
             <Fact label="Visit date" value={formatDate(reg.visit_date)} />
           </View>
         </AppCard>
@@ -168,7 +223,7 @@ export function SubmissionDetailScreen() {
         </AppCard>
 
         <Text style={styles.metaText}>
-          Recorded {formatDate(reg.created_at)} · {reg.facility?.name || 'Facility not recorded'}
+          {unsent ? 'Saved on this phone' : 'Recorded'} {formatDate(reg.created_at)} · {reg.facility?.name || 'Facility not recorded'}
         </Text>
 
         {(canEdit || canDelete) && (
@@ -178,12 +233,12 @@ export function SubmissionDetailScreen() {
                 title="Edit"
                 variant="secondary"
                 icon="create-outline"
-                onPress={() => nav.navigate('EditRegistration', { id: reg.id })}
+                onPress={() => nav.navigate('EditRegistration', { id: params.id })}
                 style={styles.action}
               />
             )}
             {canDelete && (
-              <AppButton title="Delete" variant="dangerQuiet" icon="trash-outline" onPress={handleDelete} style={styles.action} />
+              <AppButton title={unsent ? 'Discard' : 'Delete'} variant="dangerQuiet" icon="trash-outline" onPress={handleDelete} style={styles.action} />
             )}
           </View>
         )}
@@ -191,6 +246,74 @@ export function SubmissionDetailScreen() {
     </ScrollView>
   );
 }
+
+/**
+ * Where this entry stands when it is not simply on the server: recorded or changed on this
+ * phone and not sent, refused, changed elsewhere too, or read from the phone's copy offline.
+ */
+function EntrySyncNotice({ reg, onFix, onReview }: { reg: FPRegistration; onFix: () => void; onReview: () => void }) {
+  const local = reg._local;
+  let tone: 'warning' | 'danger' | 'neutral';
+  let icon: keyof typeof Ionicons.glyphMap;
+  let title: string;
+  let body: string;
+  let action: { label: string; onPress: () => void } | null = null;
+
+  if (local?.status === 'pending') {
+    tone = 'warning';
+    icon = 'cloud-upload-outline';
+    title = local.kind === 'create' ? 'Saved on this phone, not sent yet' : 'Your changes are not sent yet';
+    body =
+      local.kind === 'create'
+        ? 'It gets its serial and client numbers when it reaches the server, which happens by itself once the phone is back online.'
+        : 'What you see includes them. They are sent by themselves once the phone is back online.';
+  } else if (local?.status === 'rejected') {
+    tone = 'danger';
+    icon = 'alert-circle-outline';
+    title = 'The server did not accept this';
+    body = 'Open the entry, correct what the server asked for, and save again.';
+    action = { label: 'Fix', onPress: onFix };
+  } else if (local?.status === 'conflict') {
+    tone = 'danger';
+    icon = 'git-compare-outline';
+    title = 'Someone else changed this entry too';
+    body = 'Your changes are kept on this phone until you choose which values to keep.';
+    action = { label: 'Choose values', onPress: onReview };
+  } else if (local?.status === 'gone') {
+    tone = 'danger';
+    icon = 'alert-circle-outline';
+    title = 'This entry was deleted on the server';
+    body = 'Your changes to it cannot be saved.';
+    action = { label: 'Review', onPress: onReview };
+  } else if (reg._cachedAt) {
+    tone = 'neutral';
+    icon = 'cloud-offline-outline';
+    title = 'Offline: the copy saved on this phone';
+    body = `Last updated from the server ${agoText(reg._cachedAt)}. Changes made elsewhere since then show when you are back online.`;
+  } else {
+    return null;
+  }
+
+  const t = noticeTones[tone];
+  return (
+    <View style={[styles.notice, { backgroundColor: t.bg }]} accessibilityLiveRegion="polite">
+      <Ionicons name={icon} size={20} color={t.ink} style={styles.noticeIcon} />
+      <View style={styles.noticeText}>
+        <Text style={[styles.noticeTitle, { color: t.ink }]}>{title}</Text>
+        <Text style={[styles.noticeBody, { color: t.sub }]}>{body}</Text>
+        {action && (
+          <AppButton title={action.label} size="sm" variant="onPrimary" onPress={action.onPress} style={styles.noticeAction} />
+        )}
+      </View>
+    </View>
+  );
+}
+
+const noticeTones = {
+  warning: { bg: colors.warningLight, ink: colors.warningText, sub: colors.warningText },
+  danger: { bg: colors.dangerLight, ink: colors.dangerText, sub: colors.dangerText },
+  neutral: { bg: colors.fill, ink: colors.text, sub: colors.textSecondary },
+};
 
 function SectionTitle({ title }: { title: string }) {
   return (
@@ -274,6 +397,13 @@ const styles = StyleSheet.create({
   rowValueEmpty: { fontFamily: fonts.regular, color: colors.textMuted },
 
   metaText: { ...typography.bodySmall, color: colors.textMuted, marginTop: spacing.xl, textAlign: 'center' },
+
+  notice: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, padding: spacing.lg, borderRadius: radii.lg, marginBottom: spacing.lg },
+  noticeIcon: { marginTop: 1 },
+  noticeText: { flex: 1, minWidth: 0 },
+  noticeTitle: { ...typography.h4 },
+  noticeBody: { ...typography.bodySmall, marginTop: 2 },
+  noticeAction: { alignSelf: 'flex-start', marginTop: spacing.md },
   actions: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.xl },
   action: { flex: 1 },
 });

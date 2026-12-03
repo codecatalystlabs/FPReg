@@ -119,6 +119,32 @@ export interface FPRegistration {
   remarks?: string;
   created_at: string;
   updated_at: string;
+  /** Goes up by one on every change. An edit sends the version it started from (base_version). */
+  version?: number;
+  /** The id this phone gave the entry when it saved it (see offline/outbox). */
+  client_ref?: string;
+  /** On the answer to a create: the server already had this client_ref and returned the stored entry. */
+  replayed?: boolean;
+  /** Set when the entry, or changes to it, are on this phone and not on the server yet. */
+  _local?: LocalMark;
+  /** Set when the entry was read from this phone's copy because the server could not be reached. */
+  _cachedAt?: string;
+}
+
+/**
+ * Where an entry waiting on this phone stands.
+ * pending: will be sent (again) when the server can be reached.
+ * rejected: the server refused it (a field it did not accept, or no permission); needs an edit.
+ * conflict: an edit, and someone else changed the same fields meanwhile; needs a choice.
+ * gone: an edit to an entry that has since been deleted on the server.
+ */
+export type OutboxStatus = 'pending' | 'rejected' | 'conflict' | 'gone';
+
+export interface LocalMark {
+  /** create: recorded on this phone, not sent yet. update: changes made on this phone, not sent yet. */
+  kind: 'create' | 'update';
+  status: OutboxStatus;
+  outboxId: string;
 }
 
 export interface RegistrationInput {

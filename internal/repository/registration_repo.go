@@ -35,6 +35,33 @@ func (r *RegistrationRepository) Update(reg *models.FPRegistration) error {
 	return r.db.Save(reg).Error
 }
 
+// FindByClientRef finds the entry a phone saved under ref, including one deleted since.
+func (r *RegistrationRepository) FindByClientRef(ref uuid.UUID) (*models.FPRegistration, error) {
+	var reg models.FPRegistration
+	err := r.db.Unscoped().Preload("Facility").Preload("Creator").
+		First(&reg, "client_ref = ?", ref).Error
+	return &reg, err
+}
+
+// UpdateVersioned writes reg only if the stored row is still at version `expected`, and
+// moves it to expected+1. It reports false when the row changed or was deleted meanwhile,
+// so two edits can never both be applied on top of the same version.
+func (r *RegistrationRepository) UpdateVersioned(reg *models.FPRegistration, expected int) (bool, error) {
+	reg.Version = expected + 1
+	res := r.db.Model(reg).Where("version = ?", expected).
+		Select("*").Omit("ID", "CreatedAt", "DeletedAt", "Facility", "Creator").
+		Updates(reg)
+	if res.Error != nil {
+		reg.Version = expected
+		return false, res.Error
+	}
+	if res.RowsAffected != 1 {
+		reg.Version = expected
+		return false, nil
+	}
+	return true, nil
+}
+
 func (r *RegistrationRepository) SoftDelete(id uuid.UUID) error {
 	return r.db.Delete(&models.FPRegistration{}, "id = ?", id).Error
 }

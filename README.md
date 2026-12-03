@@ -224,7 +224,11 @@ The system is designed API-first. All data operations are available via JSON RES
 - Query and filter submissions
 - All without needing the web UI
 
-**Offline sync recommendation**: Cache option sets locally, queue submissions offline, sync via POST when online.
+**Offline sync**: the mobile app works offline (see `mobile/README.md`, "Offline mode"). The API supports it with:
+
+- `client_ref` on `POST /registrations`: a UUID the client makes up per entry. Repeating the request with the same value returns the stored entry (200, `replayed: true`) instead of creating a second one; 410 if that entry has since been deleted.
+- `version` on every entry (starts at 1, +1 per change) and `base_version` on `PUT /registrations/{id}`: an update made on top of an older version is refused with 409, and the body's `data` is the entry as it is now. Without `base_version` (the web form) updates behave as before.
+- `GET /api/v1/health`: an unauthenticated reachability check.
 
 ## License
 

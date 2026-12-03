@@ -24,6 +24,9 @@ import { addMonths, dayLabel, monthLabel, monthOf, monthRange } from '../utils/d
 import type { FilterState } from '../utils/filters';
 import { colors, contentColumn, fonts, haptic, numeric, radii, shadows, sizes, spacing, typography } from '../theme';
 import { navigateToMainStack } from '../navigation/navigationHelpers';
+import { useOutbox } from '../offline/outbox';
+import { isOnline } from '../offline/network';
+import { countWords, useSyncSummary } from '../offline/useSync';
 import { useBottomSpace } from '../navigation/tabBarInset';
 import type { ApiError, Role, User } from '../types';
 
@@ -102,10 +105,24 @@ export function ProfileScreen() {
   };
 
   const handleLogout = () => {
-    Alert.alert('Sign out?', 'You will need your email address and password to sign in again.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign out', style: 'destructive', onPress: logout },
-    ]);
+    const waiting = useOutbox.getState().items;
+    if (waiting.length === 0) {
+      Alert.alert('Sign out?', 'You will need your email address and password to sign in again.', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Sign out', style: 'destructive', onPress: logout },
+      ]);
+      return;
+    }
+    // Nothing waiting is lost by signing out, but it only goes once this account signs in again
+    Alert.alert(
+      `${countWords(waiting)} not sent yet`,
+      'They stay on this phone and are sent the next time you sign in with this account. Copies of other entries kept for offline use are deleted.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        ...(isOnline() ? [{ text: 'Send first', onPress: () => navigateToMainStack(nav, 'Sync') }] : []),
+        { text: 'Sign out', style: 'destructive' as const, onPress: logout },
+      ],
+    );
   };
 
   if (!user) return null;
@@ -451,6 +468,7 @@ function ToolList({ user }: { user: User }) {
   const nav = useNavigation();
   const reminders = useReminderStore((s) => s.state);
   const loadReminders = useReminderStore((s) => s.load);
+  const sync = useSyncSummary();
   const showUsers = canManageUsers(user.role);
   const showReminders = receivesReportReminders(user.role);
 
@@ -462,6 +480,21 @@ function ToolList({ user }: { user: User }) {
 
   const pending = reminders?.pending_count ?? 0;
   const rows: Array<React.ComponentProps<typeof Row>> = [];
+  // What this phone holds for the server: shown to everyone who records or edits entries
+  if (canCreateRegistration(user.role) || sync.items.length > 0) {
+    rows.push({
+      icon: sync.online ? 'cloud-upload-outline' : 'cloud-offline-outline',
+      label: 'Waiting to send',
+      meta: sync.items.length
+        ? `${countWords(sync.items)}${sync.attention.length ? `, ${sync.attention.length} need${sync.attention.length === 1 ? 's' : ''} attention` : ''}`
+        : sync.online
+          ? 'Everything has been sent'
+          : 'Offline. Nothing waiting',
+      metaTone: sync.items.length === 0 && sync.online ? 'success' : undefined,
+      badge: sync.attention.length || undefined,
+      onPress: () => navigateToMainStack(nav, 'Sync'),
+    });
+  }
   if (showUsers) {
     rows.push({ icon: 'people-outline', label: 'Users and accounts', meta: user.role === 'district_biostatistician' ? 'Your district' : undefined, onPress: () => navigateToMainStack(nav, 'Users') });
   }

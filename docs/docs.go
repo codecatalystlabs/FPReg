@@ -826,6 +826,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Send a client_ref (a UUID made up by the client) to make the request safe to repeat:\nthe same client_ref again returns the stored entry with 200 and replayed=true.",
                 "consumes": [
                     "application/json"
                 ],
@@ -854,10 +855,22 @@ const docTemplate = `{
                     }
                 ],
                 "responses": {
+                    "200": {
+                        "description": "Repeated request: the entry already stored",
+                        "schema": {
+                            "$ref": "#/definitions/utils.APIResponse"
+                        }
+                    },
                     "201": {
                         "description": "Created",
                         "schema": {
                             "$ref": "#/definitions/utils.APIResponse"
+                        }
+                    },
+                    "410": {
+                        "description": "Repeated request for an entry deleted since",
+                        "schema": {
+                            "$ref": "#/definitions/utils.APIError"
                         }
                     },
                     "422": {
@@ -965,6 +978,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Send base_version (the version the edit started from) to have the update refused\nwith 409 when the entry has changed since; the 409 body's data is the entry as it is now.",
                 "consumes": [
                     "application/json"
                 ],
@@ -996,6 +1010,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/utils.APIResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Changed since base_version; data holds the current entry",
                         "schema": {
                             "$ref": "#/definitions/utils.APIResponse"
                         }
@@ -1594,6 +1614,10 @@ const docTemplate = `{
                     "description": "AgeGroup is one of models.AgeGroups. Clients that still capture the age in\nyears may send Age instead; the group is then derived from it.",
                     "type": "string"
                 },
+                "base_version": {
+                    "description": "BaseVersion (update only): the version the edit started from. When the entry has\nchanged since, the update is refused with 409 and the entry as it is now.",
+                    "type": "integer"
+                },
                 "breast_cancer_screening": {
                     "type": "string"
                 },
@@ -1604,6 +1628,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "cervical_screening_method": {
+                    "type": "string"
+                },
+                "client_ref": {
+                    "description": "ClientRef (create only): a UUID the client made up for this entry. Sending the same\nvalue again returns the entry already stored instead of a second one.",
                     "type": "string"
                 },
                 "condoms_female_units": {

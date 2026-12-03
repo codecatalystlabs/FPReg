@@ -63,6 +63,9 @@ func Setup(r *gin.Engine, h Handlers, authSvc *service.AuthService, auditSvc *se
 	api.Use(middleware.CORS())
 	api.Use(middleware.AuditLog(auditSvc))
 
+	// Reachability check for the mobile app's offline mode: no auth, no database.
+	api.GET("/health", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"success": true}) })
+
 	// Public auth endpoints
 	auth := api.Group("/auth")
 	{

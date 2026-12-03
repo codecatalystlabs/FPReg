@@ -20,6 +20,7 @@ import { CreateUserScreen } from '../screens/CreateUserScreen';
 import { RemindersScreen } from '../screens/RemindersScreen';
 import { ReminderSettingsScreen } from '../screens/ReminderSettingsScreen';
 import { IntroScreen } from '../screens/IntroScreen';
+import { SyncScreen } from '../screens/SyncScreen';
 import { HomeReminderBell } from '../components/ReminderCard';
 import type { FilterState } from '../utils/filters';
 
@@ -34,6 +35,8 @@ export type MainStackParamList = {
   ReminderSettings: undefined;
   /** The introduction, read again from the Guide tab */
   Intro: undefined;
+  /** Entries and changes saved on this phone, waiting to be sent */
+  Sync: undefined;
 };
 
 export type TabParamList = {
@@ -150,6 +153,7 @@ export function MainNavigator() {
       <Stack.Screen name="CreateUser" component={CreateUserScreen} options={{ title: 'Create user' }} />
       <Stack.Screen name="Reminders" component={RemindersScreen} options={{ title: 'Report reminders' }} />
       <Stack.Screen name="ReminderSettings" component={ReminderSettingsScreen} options={{ title: 'Reminder settings' }} />
+      <Stack.Screen name="Sync" component={SyncScreen} options={{ title: 'Waiting to send' }} />
       <Stack.Screen name="Intro" component={IntroReplay} options={{ headerShown: false, animation: 'fade_from_bottom' }} />
     </Stack.Navigator>
   );

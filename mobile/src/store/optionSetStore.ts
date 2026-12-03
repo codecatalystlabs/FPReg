@@ -24,6 +24,15 @@ export const useOptionSetStore = create<OptionSetState>((set, get) => ({
     if (get().isLoading) return;
     set({ isLoading: true });
 
+    // The copy kept on the phone fills the form's lists at once; with no signal the request
+    // below can take until its timeout to fail, and the lists would be empty all that time
+    if (!get().isLoaded) {
+      try {
+        const cached = await AsyncStorage.getItem(STORAGE_KEYS.OPTION_SETS);
+        if (cached) set({ sets: JSON.parse(cached), isLoaded: true });
+      } catch {}
+    }
+
     try {
       const data = await optionSetsApi.getAllGrouped();
       set({ sets: data, isLoaded: true, isLoading: false });

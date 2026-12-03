@@ -181,19 +181,52 @@ holds it for the Home bell and card (`src/components/ReminderCard.tsx`) and the 
 screens. Reports are sent from the web app's FP monthly report page: the mobile app has no
 DHIS2 sync.
 
-## Offline Readiness
+## Offline mode
 
-The architecture supports future offline capability:
+Facility staff can keep recording, viewing and editing entries with no connection. Code is in
+`src/offline/`; the screens call the same `registrationsApi` functions as before.
 
-- API calls are isolated in `src/api/` services
-- Option sets are cached in `AsyncStorage` for fallback
-- State management is separate from API layer
-- Form data can be stored locally as drafts (future)
+**Online means "the server answers".** A phone with mobile data but no bundle, or a server that
+is down, counts as offline. `offline/network.ts` combines NetInfo (the phone's connection) with
+the result of the app's own requests (reported by `api/client.ts`), and pings `GET /health`
+every 20 s while connected but unanswered. Once the server is known to be out of reach, reads
+answer from the phone at once instead of waiting out a timeout.
 
-To add offline sync:
-1. Queue submissions in local storage when offline
-2. Sync queue on connectivity restore
-3. Add conflict resolution for concurrent edits
+**Saving: phone first, then the server.** New entries and edits go into the outbox
+(`offline/outbox.ts`, AsyncStorage `fpreg_outbox:<user id>`) before anything is sent, so nothing
+is lost if the app is closed mid-request. `offline/sync.ts` sends what is waiting, oldest first,
+straight away when online, when the connection comes back, when the app returns to the
+foreground, and every minute while anything is waiting; the Sync screen also has Send now.
+
+- A new entry gets its serial and client numbers when it reaches the server. Its outbox id is
+  sent as `client_ref`, so a repeat (say the first answer was lost) returns the entry already
+  stored instead of recording the visit twice.
+- An edit sends `base_version`, the version it started from. If the entry changed elsewhere
+  meanwhile (409), fields only one side changed are merged without asking; a field both sides
+  changed differently is put to the person on the Sync screen (Keep mine / Keep the server's).
+- Refused items (422, 403) and edits to entries deleted on the server wait on the Sync screen
+  to be fixed or discarded. Server errors (5xx) are retried with a growing wait.
+- Deleting an entry needs a connection. An entry not sent yet can be discarded by whoever
+  recorded it.
+
+**Viewing offline.** `offline/cache.ts` keeps copies of entries the server sent (lists, opened
+entries, and the last 30 days, fetched after sign-in), capped at 400, plus a few other answers
+(counts, the facility list). Offline, lists and counts apply the same filters to those copies
+(`offline/localQuery.ts`) and say they come from this phone. Entries waiting to be sent show in
+every list with a "Not sent yet" or "Needs attention" tag.
+
+**Accounts and sign-out.** Everything is stored per user. Signing out deletes the copies (they
+hold client details) but keeps the outbox for that account's next sign-in; the Profile sign-out
+warns when anything is waiting. A token refresh that fails for lack of signal no longer signs
+the person out; if the session really has ended, the app asks them to sign in again to send.
+
+**Where it shows.** `components/SyncBanner.tsx` on Home, Submissions and the forms;
+`screens/SyncScreen.tsx` ("Waiting to send", also from Profile → Tools); a "Saved on this phone"
+state in `SavedSheet`; a notice on the entry details screen.
+
+**Server.** Needs the API changes that add `client_ref`, `version`, `base_version` and
+`GET /health` (`internal/service/registration_service.go`). Against an older server the app
+still works, but repeats are not deduplicated and edits are last-writer-wins.
 
 ## Security
 

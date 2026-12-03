@@ -1,9 +1,17 @@
 import api from './client';
 import type { ApiResponse, Facility } from '../types';
+import { withResponseCache } from '../offline/cache';
 
 export const facilitiesApi = {
-  /** Fetches all pages (API max per_page is capped server-side; we page until done). */
+  /**
+   * Fetches all pages (API max per_page is capped server-side; we page until done). A copy is
+   * kept so the reporting-facility picker still works offline (lists too large to keep are not).
+   */
   async listAll(perPage = 200): Promise<Facility[]> {
+    return withResponseCache(`/facilities?all&per_page=${perPage}`, () => facilitiesApi.fetchAll(perPage));
+  },
+
+  async fetchAll(perPage = 200): Promise<Facility[]> {
     const out: Facility[] = [];
     let page = 1;
     let totalPages = 1;

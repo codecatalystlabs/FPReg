@@ -2,6 +2,7 @@ import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import * as SecureStore from 'expo-secure-store';
 import { API_BASE_URL, STORAGE_KEYS } from '../constants';
 import { logger } from '../utils/logger';
+import { reportServerReached, reportServerUnreachable } from '../offline/network';
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -33,6 +34,7 @@ api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
 
 api.interceptors.response.use(
   (response) => {
+    reportServerReached();
     logger.api(
       response.config.method?.toUpperCase() || 'GET',
       response.config.url || '',
@@ -42,6 +44,11 @@ api.interceptors.response.use(
   },
   async (error: AxiosError) => {
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
+
+    // Offline mode counts the app as online only while the server answers (offline/network.ts)
+    const status = error.response?.status;
+    if (!error.response || status === 502 || status === 503 || status === 504) reportServerUnreachable();
+    else reportServerReached();
 
     if (error.response?.status === 401 && !originalRequest._retry) {
       if (isRefreshing) {
@@ -85,9 +92,15 @@ api.interceptors.response.use(
         processQueue(refreshError, null);
         logger.error('API', 'Token refresh failed');
 
-        await SecureStore.deleteItemAsync(STORAGE_KEYS.ACCESS_TOKEN);
-        await SecureStore.deleteItemAsync(STORAGE_KEYS.REFRESH_TOKEN);
-        await SecureStore.deleteItemAsync(STORAGE_KEYS.USER);
+        // Only a refusal ends the session. A refresh that got no answer (no signal) keeps the
+        // tokens, so someone working offline is not signed out and can carry on when back online.
+        const refused =
+          !(refreshError instanceof AxiosError) || (refreshError.response != null && refreshError.response.status < 500);
+        if (refused) {
+          await SecureStore.deleteItemAsync(STORAGE_KEYS.ACCESS_TOKEN);
+          await SecureStore.deleteItemAsync(STORAGE_KEYS.REFRESH_TOKEN);
+          await SecureStore.deleteItemAsync(STORAGE_KEYS.USER);
+        }
 
         return Promise.reject(refreshError);
       } finally {

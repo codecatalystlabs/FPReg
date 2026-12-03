@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import { authApi } from '../api/auth';
 import { STORAGE_KEYS } from '../constants';
 import { logger } from '../utils/logger';
+import { offlineSignIn, offlineSignOut, offlineUserChanged } from '../offline/sync';
 import type { User, TokenPair } from '../types';
 
 interface AuthState {
@@ -34,6 +35,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       await persistTokens(tokens);
       await SecureStore.setItemAsync(STORAGE_KEYS.USER, JSON.stringify(user));
 
+      // Loads this account's waiting entries and offline copies, then sends what is waiting
+      await offlineSignIn(user);
       set({ user, isAuthenticated: true, isLoading: false });
       logger.auth('Login', user.email);
     } catch (error) {
@@ -54,6 +57,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
 
     await clearTokens();
+    // Copies of entries are deleted; entries not sent yet stay for this account's next sign-in
+    await offlineSignOut();
     set({ user: null, isAuthenticated: false });
     logger.auth('Logout');
   },
@@ -65,6 +70,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       if (accessToken && userJson) {
         const user = JSON.parse(userJson) as User;
+        // No server call here: a phone with no signal opens straight onto its saved data
+        await offlineSignIn(user);
         set({ user, isAuthenticated: true, isRestoringSession: false });
         logger.auth('Session restored', user.email);
       } else {
@@ -87,6 +94,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (get().user?.id !== current.id) return;
     const user: User = { ...current, ...fresh, facility: fresh.facility ?? undefined, facility_id: fresh.facility_id ?? undefined };
     set({ user });
+    offlineUserChanged(user);
     await SecureStore.setItemAsync(STORAGE_KEYS.USER, JSON.stringify(user));
   },
 }));

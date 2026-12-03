@@ -2,11 +2,15 @@ package service
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	"fpreg/internal/models"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 func validInput() CreateRegistrationInput {
@@ -216,5 +220,26 @@ func TestModelsDateJSONAndSQL(t *testing.T) {
 	}
 	if string(scanned) != "2026-12-03" {
 		t.Fatalf("scanned = %q, want 2026-12-03", scanned)
+	}
+}
+
+func TestReplayedCreate(t *testing.T) {
+	owner := uuid.New()
+
+	stored := &models.FPRegistration{CreatedBy: owner}
+	reg, errs, err := replayedCreate(stored, owner)
+	if err != nil || errs != nil || reg == nil || !reg.Replayed {
+		t.Fatalf("same user repeating a create should get the stored entry back, got reg=%v errs=%v err=%v", reg, errs, err)
+	}
+
+	other := &models.FPRegistration{CreatedBy: uuid.New()}
+	if _, errs, err := replayedCreate(other, owner); err != nil || len(errs) != 1 || errs[0].Field != "client_ref" {
+		t.Fatalf("a client_ref stored by someone else must be refused as a field error, got errs=%v err=%v", errs, err)
+	}
+
+	deleted := &models.FPRegistration{CreatedBy: owner}
+	deleted.DeletedAt = gorm.DeletedAt{Time: time.Now(), Valid: true}
+	if _, _, err := replayedCreate(deleted, owner); !errors.Is(err, ErrRegistrationGone) {
+		t.Fatalf("repeating a create for a deleted entry should be ErrRegistrationGone, got %v", err)
 	}
 }
