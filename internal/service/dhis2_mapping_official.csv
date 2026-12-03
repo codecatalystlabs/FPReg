@@ -101,26 +101,26 @@ DataElement Name,CategoryOptionCombo Name,dataElement UID,categoryOptionCombo UI
 105-FP10. FAM-SDM(Cycle Beads),"Revisits, 50+Yrs",VHi82Mcd77w,UrCqRbuJiSe,Lf2Axb9E6B4
 105-FP22. HIV+ FP Users,New,cOzWoN9bFeh,ObYD0nzyZVU,Lf2Axb9E6B4
 105-FP22. HIV+ FP Users,Revisits,cOzWoN9bFeh,JYFyLIqJXOP,Lf2Axb9E6B4
-105-FP05. Injectable DMPA Subcutaneous (3 months),"Self Injected (SI), New, Below 15 years",oAqoPQkEf2z,KWYFvgvLuYs,Lf2Axb9E6B4
-105-FP05. Injectable DMPA Subcutaneous (3 months),"Self Injected (SI), New, 15-19Yrs",oAqoPQkEf2z,ih3t4wlUYvU,Lf2Axb9E6B4
-105-FP05. Injectable DMPA Subcutaneous (3 months),"Self Injected (SI), New, 20-24Yrs",oAqoPQkEf2z,YxStS2BawVc,Lf2Axb9E6B4
-105-FP05. Injectable DMPA Subcutaneous (3 months),"Self Injected (SI), New, 25-49Yrs",oAqoPQkEf2z,mN6yDJTRpOf,Lf2Axb9E6B4
-105-FP05. Injectable DMPA Subcutaneous (3 months),"Self Injected (SI), New, 50+Yrs",oAqoPQkEf2z,S7JRyzzYEaD,Lf2Axb9E6B4
-105-FP05. Injectable DMPA Subcutaneous (3 months),"Self Injected (SI), Revisits, Below 15 years",oAqoPQkEf2z,zxiMyEN77M6,Lf2Axb9E6B4
-105-FP05. Injectable DMPA Subcutaneous (3 months),"Self Injected (SI), Revisits, 15-19Yrs",oAqoPQkEf2z,fH6VjGvonC5,Lf2Axb9E6B4
-105-FP05. Injectable DMPA Subcutaneous (3 months),"Self Injected (SI), Revisits, 20-24Yrs",oAqoPQkEf2z,YCQpDYMxkft,Lf2Axb9E6B4
-105-FP05. Injectable DMPA Subcutaneous (3 months),"Self Injected (SI), Revisits, 25-49Yrs",oAqoPQkEf2z,Fwtx8ytsORC,Lf2Axb9E6B4
-105-FP05. Injectable DMPA Subcutaneous (3 months),"Self Injected (SI), Revisits, 50+Yrs",oAqoPQkEf2z,o6Ya04iDLKn,Lf2Axb9E6B4
-105-FP05. Injectable DMPA Subcutaneous (3 months),"Provider Administered (PA), New, Below 15 years",oAqoPQkEf2z,mrDy6kAAz24,Lf2Axb9E6B4
-105-FP05. Injectable DMPA Subcutaneous (3 months),"Provider Administered (PA), New, 15-19Yrs",oAqoPQkEf2z,T5u86n1a3DC,Lf2Axb9E6B4
-105-FP05. Injectable DMPA Subcutaneous (3 months),"Provider Administered (PA), New, 20-24Yrs",oAqoPQkEf2z,tp7yldWAkYk,Lf2Axb9E6B4
-105-FP05. Injectable DMPA Subcutaneous (3 months),"Provider Administered (PA), New, 25-49Yrs",oAqoPQkEf2z,wkVusUaMa8s,Lf2Axb9E6B4
-105-FP05. Injectable DMPA Subcutaneous (3 months),"Provider Administered (PA), New, 50+Yrs",oAqoPQkEf2z,E8eiJihPKmu,Lf2Axb9E6B4
-105-FP05. Injectable DMPA Subcutaneous (3 months),"Provider Administered (PA), Revisits, Below 15 years",oAqoPQkEf2z,tHK8oRBsU31,Lf2Axb9E6B4
-105-FP05. Injectable DMPA Subcutaneous (3 months),"Provider Administered (PA), Revisits, 15-19Yrs",oAqoPQkEf2z,Bc7RNWSNq0K,Lf2Axb9E6B4
-105-FP05. Injectable DMPA Subcutaneous (3 months),"Provider Administered (PA), Revisits, 20-24Yrs",oAqoPQkEf2z,swE9gSx19Mo,Lf2Axb9E6B4
-105-FP05. Injectable DMPA Subcutaneous (3 months),"Provider Administered (PA), Revisits, 25-49Yrs",oAqoPQkEf2z,NHJVkIDqNaS,Lf2Axb9E6B4
-105-FP05. Injectable DMPA Subcutaneous (3 months),"Provider Administered (PA), Revisits, 50+Yrs",oAqoPQkEf2z,rhREGDdBcli,Lf2Axb9E6B4
+105-FP05a. Injectable DMPA Subcutaneous (3 months) - PA,"New, Below 15 years",BNKoVw4dXqT,VWyleBnHFJY,Lf2Axb9E6B4
+105-FP05a. Injectable DMPA Subcutaneous (3 months) - PA,"New, 15-19Yrs",BNKoVw4dXqT,hy0eYboPY2r,Lf2Axb9E6B4
+105-FP05a. Injectable DMPA Subcutaneous (3 months) - PA,"New, 20-24Yrs",BNKoVw4dXqT,siD5gb2PRY3,Lf2Axb9E6B4
+105-FP05a. Injectable DMPA Subcutaneous (3 months) - PA,"New, 25-49Yrs",BNKoVw4dXqT,VZiwlcW7KrY,Lf2Axb9E6B4
+105-FP05a. Injectable DMPA Subcutaneous (3 months) - PA,"New, 50+Yrs",BNKoVw4dXqT,wKX8TP9wZmW,Lf2Axb9E6B4
+105-FP05a. Injectable DMPA Subcutaneous (3 months) - PA,"Revisits, Below 15 years",BNKoVw4dXqT,wWYPkWJSokG,Lf2Axb9E6B4
+105-FP05a. Injectable DMPA Subcutaneous (3 months) - PA,"Revisits, 15-19Yrs",BNKoVw4dXqT,pNtkQgV5NRH,Lf2Axb9E6B4
+105-FP05a. Injectable DMPA Subcutaneous (3 months) - PA,"Revisits, 20-24Yrs",BNKoVw4dXqT,jxgJkW16pUb,Lf2Axb9E6B4
+105-FP05a. Injectable DMPA Subcutaneous (3 months) - PA,"Revisits, 25-49Yrs",BNKoVw4dXqT,E6yk3ictpXc,Lf2Axb9E6B4
+105-FP05a. Injectable DMPA Subcutaneous (3 months) - PA,"Revisits, 50+Yrs",BNKoVw4dXqT,Fyamd89c9PS,Lf2Axb9E6B4
+105-FP05b. Injectable DMPA Subcutaneous (3 months) - SI,"New, Below 15 years",XakBLMnD2vr,VWyleBnHFJY,Lf2Axb9E6B4
+105-FP05b. Injectable DMPA Subcutaneous (3 months) - SI,"New, 15-19Yrs",XakBLMnD2vr,hy0eYboPY2r,Lf2Axb9E6B4
+105-FP05b. Injectable DMPA Subcutaneous (3 months) - SI,"New, 20-24Yrs",XakBLMnD2vr,siD5gb2PRY3,Lf2Axb9E6B4
+105-FP05b. Injectable DMPA Subcutaneous (3 months) - SI,"New, 25-49Yrs",XakBLMnD2vr,VZiwlcW7KrY,Lf2Axb9E6B4
+105-FP05b. Injectable DMPA Subcutaneous (3 months) - SI,"New, 50+Yrs",XakBLMnD2vr,wKX8TP9wZmW,Lf2Axb9E6B4
+105-FP05b. Injectable DMPA Subcutaneous (3 months) - SI,"Revisits, Below 15 years",XakBLMnD2vr,wWYPkWJSokG,Lf2Axb9E6B4
+105-FP05b. Injectable DMPA Subcutaneous (3 months) - SI,"Revisits, 15-19Yrs",XakBLMnD2vr,pNtkQgV5NRH,Lf2Axb9E6B4
+105-FP05b. Injectable DMPA Subcutaneous (3 months) - SI,"Revisits, 20-24Yrs",XakBLMnD2vr,jxgJkW16pUb,Lf2Axb9E6B4
+105-FP05b. Injectable DMPA Subcutaneous (3 months) - SI,"Revisits, 25-49Yrs",XakBLMnD2vr,E6yk3ictpXc,Lf2Axb9E6B4
+105-FP05b. Injectable DMPA Subcutaneous (3 months) - SI,"Revisits, 50+Yrs",XakBLMnD2vr,Fyamd89c9PS,Lf2Axb9E6B4
 105-FP04. Injectable DMPA Intramuscular (3 months),"New, <15Yrs",ZVKD2XRg6Ab,ksBfihkwBeu,Lf2Axb9E6B4
 105-FP04. Injectable DMPA Intramuscular (3 months),"New, 15-19Yrs",ZVKD2XRg6Ab,BhgBkEr8t85,Lf2Axb9E6B4
 105-FP04. Injectable DMPA Intramuscular (3 months),"New, 20-24Yrs",ZVKD2XRg6Ab,HWLodA23UGt,Lf2Axb9E6B4

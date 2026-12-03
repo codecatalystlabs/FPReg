@@ -15,7 +15,7 @@ import (
 //go:embed dhis2_mapping_official.csv
 var dhis2MappingOfficialCSV string
 
-var deNameFPCode = regexp.MustCompile(`FP(\d{2})\.`)
+var deNameFPCode = regexp.MustCompile(`FP(\d{2})([ab])?\.`)
 
 // OfficialDHIS2MappingItemsFromEmbeddedCSV parses the bundled DHIS2 metadata export into
 // mapping rows keyed like AggregateForPeriod (FP01_NEW_25_49, FP05_PA_NEW_BELOW_15, …).
@@ -51,7 +51,7 @@ func OfficialDHIS2MappingItemsFromEmbeddedCSV() ([]models.DHIS2MappingItem, erro
 			continue
 		}
 
-		fpNum, ok := fpNumberFromDEName(deName)
+		fpNum, suffix, ok := fpNumberFromDEName(deName)
 		if !ok {
 			continue
 		}
@@ -61,7 +61,7 @@ func OfficialDHIS2MappingItemsFromEmbeddedCSV() ([]models.DHIS2MappingItem, erro
 		}
 
 		methodCode := fmt.Sprintf("FP%02d", fpNum)
-		subgroup, visit, age, ok := parseCategoryCombo(methodCode, combo)
+		subgroup, visit, age, ok := parseCategoryCombo(methodCode, suffix, combo)
 		if !ok {
 			return nil, fmt.Errorf("dhis2 csv: unhandled combo for %q: %q", deName, combo)
 		}
@@ -77,36 +77,46 @@ func OfficialDHIS2MappingItemsFromEmbeddedCSV() ([]models.DHIS2MappingItem, erro
 	return out, nil
 }
 
-func fpNumberFromDEName(deName string) (int, bool) {
+func fpNumberFromDEName(deName string) (int, string, bool) {
 	m := deNameFPCode.FindStringSubmatch(deName)
 	if len(m) < 2 {
-		return 0, false
+		return 0, "", false
 	}
 	n, err := strconv.Atoi(m[1])
 	if err != nil {
-		return 0, false
+		return 0, "", false
 	}
-	return n, true
+	suffix := ""
+	if len(m) >= 3 {
+		suffix = strings.ToLower(m[2])
+	}
+	return n, suffix, true
 }
 
-func parseCategoryCombo(methodCode, combo string) (subgroup, visit, age string, ok bool) {
+func parseCategoryCombo(methodCode, suffix, combo string) (subgroup, visit, age string, ok bool) {
 	combo = strings.TrimSpace(combo)
 	if methodCode == "FP05" {
-		return parseFP05Combo(combo)
+		if suffix == "a" {
+			subgroup = "PA"
+		} else if suffix == "b" {
+			subgroup = "SI"
+		} else {
+			return parseFP05Combo(combo)
+		}
 	}
 	if strings.HasPrefix(combo, "New, ") {
 		age, ok := normalizeCategoryAge(strings.TrimPrefix(combo, "New, "))
 		if !ok {
 			return "", "", "", false
 		}
-		return "", "NEW", age, true
+		return subgroup, "NEW", age, true
 	}
 	if strings.HasPrefix(combo, "Revisits, ") {
 		age, ok := normalizeCategoryAge(strings.TrimPrefix(combo, "Revisits, "))
 		if !ok {
 			return "", "", "", false
 		}
-		return "", "REVISIT", age, true
+		return subgroup, "REVISIT", age, true
 	}
 	return "", "", "", false
 }
