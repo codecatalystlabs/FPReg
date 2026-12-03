@@ -1,7 +1,10 @@
 package service
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
+	"time"
 
 	"fpreg/internal/models"
 )
@@ -83,5 +86,135 @@ func TestAgeGroupForAgeMatchesReportBands(t *testing.T) {
 		if reportAgeBand(&reg) != classifyAge(age) {
 			t.Errorf("age %d: report band from group %q is %q, from age %q", age, reg.AgeGroup, reportAgeBand(&reg), classifyAge(age))
 		}
+	}
+}
+
+func TestValidateInputVisitDate(t *testing.T) {
+	cases := []struct {
+		name      string
+		date      string
+		wantError bool
+	}{
+		{"valid YYYY-MM-DD", "2026-12-03", false},
+		{"valid ISO timestamp", "2026-12-03T10:15:00Z", false},
+		{"leap day on leap year", "2024-02-29", false},
+		{"non-existent calendar date", "2026-02-30", true},
+		{"leap day on non-leap year", "2026-02-29", true},
+		{"empty date", "", true},
+		{"garbage string", "not-a-date", true},
+	}
+	for _, tc := range cases {
+		in := validInput()
+		in.VisitDate = tc.date
+		errs := errorFields(sanitizeRegistrationInput(in))
+		hasErr := errs["visit_date"] != ""
+		if hasErr != tc.wantError {
+			t.Errorf("%s (%q): hasErr=%v, want %v (errs=%v)", tc.name, tc.date, hasErr, tc.wantError, errs)
+		}
+	}
+}
+
+func TestSanitizeRegistrationInput(t *testing.T) {
+	// Male client with stale female-only fields + stale revisit/switching/LARC/CC fields
+	in := CreateRegistrationInput{
+		VisitDate:               "2026-12-03T00:00:00Z",
+		Sex:                     " m ",
+		AgeGroup:                "25-49",
+		IsNewUser:               true,
+		IsRevisit:               false,
+		PreviousMethod:          "COC",
+		IsSwitching:             false,
+		SwitchingReason:         "SE",
+		PillsCOCCycles:          3,
+		CondomsFemaleUnits:      10,
+		CondomsMaleUnits:        20,
+		Implant3Years:           true,
+		TubalLigation:           true,
+		Vasectomy:               true,
+		PostPartumFPTiming:      "1",
+		ImplantRemovalReason:    "1",
+		ImplantRemovalTiming:    "1",
+		CervicalCancerStatus:    "2",
+		CervicalCancerTreatment: "1",
+		SideEffects:             "IB",
+	}
+	got := sanitizeRegistrationInput(in)
+	if got.VisitDate != "2026-12-03" {
+		t.Errorf("VisitDate = %q, want 2026-12-03", got.VisitDate)
+	}
+	if got.Sex != "M" {
+		t.Errorf("Sex = %q, want M", got.Sex)
+	}
+	if got.PreviousMethod != "" || got.SwitchingReason != "" {
+		t.Errorf("expected previous_method and switching_reason cleared, got %q / %q", got.PreviousMethod, got.SwitchingReason)
+	}
+	if got.PillsCOCCycles != 0 || got.CondomsFemaleUnits != 0 || got.Implant3Years || got.TubalLigation {
+		t.Errorf("expected female-only methods cleared for M")
+	}
+	if got.CondomsMaleUnits != 20 || !got.Vasectomy {
+		t.Errorf("expected male methods preserved for M")
+	}
+	if got.PostPartumFPTiming != "" || got.ImplantRemovalReason != "" || got.CervicalCancerTreatment != "" || got.SideEffects != "" {
+		t.Errorf("expected female-only sections cleared for M")
+	}
+
+	// Female client with stale vasectomy & non-positive cervical status
+	inF := CreateRegistrationInput{
+		VisitDate:               "2026-12-03",
+		Sex:                     "F",
+		AgeGroup:                "20-24",
+		IsNewUser:               true,
+		Vasectomy:               true,
+		CervicalCancerStatus:    "1",
+		CervicalCancerTreatment: "1",
+	}
+	gotF := sanitizeRegistrationInput(inF)
+	if gotF.Vasectomy {
+		t.Errorf("expected vasectomy cleared for F")
+	}
+	if gotF.CervicalCancerTreatment != "" {
+		t.Errorf("expected cervical_cancer_treatment cleared when status != 2")
+	}
+}
+
+func TestValidateInputLengthsAndQuantities(t *testing.T) {
+	in := validInput()
+	in.PhoneNumber = strings.Repeat("7", 25)
+	in.PillsCOCCycles = -1
+	in.PostPartumFPTiming = "1"
+	in.PostAbortionFPTiming = "1"
+	errs := errorFields(in)
+	for _, field := range []string{"phone_number", "pills_coc_cycles", "postpartum_fp_timing"} {
+		if errs[field] == "" {
+			t.Errorf("expected validation error on %q, got %v", field, errs)
+		}
+	}
+}
+
+func TestModelsDateJSONAndSQL(t *testing.T) {
+	var d models.Date
+	if err := json.Unmarshal([]byte(`"2026-12-03T14:22:00Z"`), &d); err != nil {
+		t.Fatalf("Unmarshal ISO date failed: %v", err)
+	}
+	if string(d) != "2026-12-03" {
+		t.Fatalf("got %q, want 2026-12-03", d)
+	}
+	b, err := json.Marshal(d)
+	if err != nil || string(b) != `"2026-12-03"` {
+		t.Fatalf("Marshal = (%s, %v), want \"2026-12-03\"", string(b), err)
+	}
+	val, err := d.Value()
+	if err != nil {
+		t.Fatalf("Value() error: %v", err)
+	}
+	if s, ok := val.(string); !ok || s != "2026-12-03" {
+		t.Fatalf("Value() = %#v, want \"2026-12-03\"", val)
+	}
+	var scanned models.Date
+	if err := scanned.Scan(time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatalf("Scan(time.Time) failed: %v", err)
+	}
+	if string(scanned) != "2026-12-03" {
+		t.Fatalf("scanned = %q, want 2026-12-03", scanned)
 	}
 }

@@ -13,6 +13,8 @@ import (
 func Migrate(db *gorm.DB) {
 	db.Exec(`CREATE EXTENSION IF NOT EXISTS "pgcrypto"`)
 
+	migrateVisitDateToDate(db)
+
 	err := db.AutoMigrate(
 		&models.Facility{},
 		&models.User{},
@@ -107,6 +109,27 @@ func backfillRegistrationAgeGroups(db *gorm.DB) {
 		log.Printf("Warning: fp_registrations age_group backfill: %v", r.Error)
 	} else if r.RowsAffected > 0 {
 		log.Printf("fp_registrations: set age_group from age on %d row(s)", r.RowsAffected)
+	}
+}
+
+// migrateVisitDateToDate converts legacy VARCHAR(10) fp_registrations.visit_date
+// to PostgreSQL DATE before AutoMigrate runs (Postgres requires an explicit USING
+// clause when changing varchar to date). Safe and idempotent on fresh or already
+// migrated databases.
+func migrateVisitDateToDate(db *gorm.DB) {
+	var dataType string
+	err := db.Raw(`
+		SELECT data_type FROM information_schema.columns
+		WHERE table_schema = current_schema()
+		  AND table_name = 'fp_registrations'
+		  AND column_name = 'visit_date'`).Scan(&dataType).Error
+	if err != nil || dataType == "" || dataType == "date" {
+		return
+	}
+	if r := db.Exec(`ALTER TABLE fp_registrations ALTER COLUMN visit_date TYPE DATE USING visit_date::date`); r.Error != nil {
+		log.Printf("Warning: fp_registrations.visit_date -> DATE migration: %v", r.Error)
+	} else {
+		log.Printf("fp_registrations: converted visit_date column from %s to DATE", dataType)
 	}
 }
 

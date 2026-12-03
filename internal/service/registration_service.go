@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"fpreg/internal/models"
 	"fpreg/internal/repository"
@@ -115,10 +114,13 @@ type CreateRegistrationInput struct {
 }
 
 func (s *RegistrationService) Create(input CreateRegistrationInput, facilityID, userID uuid.UUID, ip, ua string) (*models.FPRegistration, []utils.ErrorDetail) {
+	input = sanitizeRegistrationInput(input)
 	errs := s.validateInput(input)
 	if len(errs) > 0 {
 		return nil, errs
 	}
+	visitDate, _ := utils.ParseDate(input.VisitDate)
+	visitDateStr := visitDate.Format("2006-01-02")
 	ageGroup, age := resolveAge(input)
 
 	facility, err := s.facilityRepo.FindByID(facilityID)
@@ -128,7 +130,7 @@ func (s *RegistrationService) Create(input CreateRegistrationInput, facilityID, 
 
 	tx := s.regRepo.DB().Begin()
 
-	serialNum, err := s.regRepo.NextSerialNumber(tx, facilityID, input.VisitDate)
+	serialNum, err := s.regRepo.NextSerialNumber(tx, facilityID, visitDateStr)
 	if err != nil {
 		tx.Rollback()
 		return nil, []utils.ErrorDetail{{Message: "Failed to generate serial number"}}
@@ -136,7 +138,6 @@ func (s *RegistrationService) Create(input CreateRegistrationInput, facilityID, 
 
 	var clientNumber *string
 	if !input.IsVisitor {
-		visitDate, _ := time.Parse("2006-01-02", input.VisitDate)
 		cn, err := s.clientNumRepo.NextClientNumber(tx, facilityID, facility.ClientCodePrefix, visitDate)
 		if err != nil {
 			tx.Rollback()
@@ -148,20 +149,20 @@ func (s *RegistrationService) Create(input CreateRegistrationInput, facilityID, 
 	reg := models.FPRegistration{
 		FacilityID:   facilityID,
 		CreatedBy:    userID,
-		VisitDate:    input.VisitDate,
+		VisitDate:    models.Date(visitDateStr),
 		SerialNumber: serialNum,
 		ClientNumber: clientNumber,
 		IsVisitor:    input.IsVisitor,
 
-		NIN:         strings.TrimSpace(input.NIN),
-		Surname:     strings.TrimSpace(input.Surname),
-		GivenName:   strings.TrimSpace(input.GivenName),
-		PhoneNumber: strings.TrimSpace(input.PhoneNumber),
-		Village:     strings.TrimSpace(input.Village),
-		Parish:      strings.TrimSpace(input.Parish),
-		Subcounty:   strings.TrimSpace(input.Subcounty),
-		District:    strings.TrimSpace(input.District),
-		Sex:         strings.ToUpper(strings.TrimSpace(input.Sex)),
+		NIN:         input.NIN,
+		Surname:     input.Surname,
+		GivenName:   input.GivenName,
+		PhoneNumber: input.PhoneNumber,
+		Village:     input.Village,
+		Parish:      input.Parish,
+		Subcounty:   input.Subcounty,
+		District:    input.District,
+		Sex:         input.Sex,
 		AgeGroup:    ageGroup,
 		Age:         age,
 
@@ -229,7 +230,9 @@ func (s *RegistrationService) Create(input CreateRegistrationInput, facilityID, 
 		return nil, []utils.ErrorDetail{{Message: "Failed to save registration"}}
 	}
 
-	tx.Commit()
+	if err := tx.Commit().Error; err != nil {
+		return nil, []utils.ErrorDetail{{Message: "Failed to commit registration"}}
+	}
 
 	s.auditSvc.LogChange(&userID, &facilityID, models.AuditCreate,
 		"fp_registration", reg.ID.String(), ip, ua, registrationAuditLabel(&reg), nil, reg)
@@ -243,6 +246,7 @@ func (s *RegistrationService) Update(id uuid.UUID, input CreateRegistrationInput
 		return nil, []utils.ErrorDetail{{Message: "Registration not found"}}
 	}
 
+	input = sanitizeRegistrationInput(input)
 	errs := s.validateInput(input)
 	if len(errs) > 0 {
 		return nil, errs
@@ -250,15 +254,17 @@ func (s *RegistrationService) Update(id uuid.UUID, input CreateRegistrationInput
 
 	oldJSON, _ := json.Marshal(existing)
 
-	existing.NIN = strings.TrimSpace(input.NIN)
-	existing.Surname = strings.TrimSpace(input.Surname)
-	existing.GivenName = strings.TrimSpace(input.GivenName)
-	existing.PhoneNumber = strings.TrimSpace(input.PhoneNumber)
-	existing.Village = strings.TrimSpace(input.Village)
-	existing.Parish = strings.TrimSpace(input.Parish)
-	existing.Subcounty = strings.TrimSpace(input.Subcounty)
-	existing.District = strings.TrimSpace(input.District)
-	existing.Sex = strings.ToUpper(strings.TrimSpace(input.Sex))
+	visitDateStr, _ := utils.NormalizeDate(input.VisitDate)
+	existing.VisitDate = models.Date(visitDateStr)
+	existing.NIN = input.NIN
+	existing.Surname = input.Surname
+	existing.GivenName = input.GivenName
+	existing.PhoneNumber = input.PhoneNumber
+	existing.Village = input.Village
+	existing.Parish = input.Parish
+	existing.Subcounty = input.Subcounty
+	existing.District = input.District
+	existing.Sex = input.Sex
 	ageGroup, age := resolveAge(input)
 	if age == 0 && ageGroup == existing.AgeGroup {
 		// Same band as before: keep the exact age if one was recorded.
@@ -381,21 +387,121 @@ func resolveAge(input CreateRegistrationInput) (string, int) {
 	return models.AgeGroupForAge(input.Age), input.Age
 }
 
+// sanitizeRegistrationInput trims strings, normalizes sex/date, and clears
+// fields that skip logic makes inapplicable so stale hidden values from clients
+// can never corrupt a record or trigger spurious errors.
+func sanitizeRegistrationInput(in CreateRegistrationInput) CreateRegistrationInput {
+	in.VisitDate = strings.TrimSpace(in.VisitDate)
+	if norm, ok := utils.NormalizeDate(in.VisitDate); ok {
+		in.VisitDate = norm
+	}
+	in.NIN = strings.TrimSpace(in.NIN)
+	in.Surname = strings.TrimSpace(in.Surname)
+	in.GivenName = strings.TrimSpace(in.GivenName)
+	in.PhoneNumber = strings.TrimSpace(in.PhoneNumber)
+	in.Village = strings.TrimSpace(in.Village)
+	in.Parish = strings.TrimSpace(in.Parish)
+	in.Subcounty = strings.TrimSpace(in.Subcounty)
+	in.District = strings.TrimSpace(in.District)
+	in.Sex = strings.ToUpper(strings.TrimSpace(in.Sex))
+	in.AgeGroup = strings.TrimSpace(in.AgeGroup)
+	in.PreviousMethod = strings.TrimSpace(in.PreviousMethod)
+	in.HTSCode = strings.TrimSpace(in.HTSCode)
+	in.SwitchingReason = strings.TrimSpace(in.SwitchingReason)
+	in.PostPartumFPTiming = strings.TrimSpace(in.PostPartumFPTiming)
+	in.PostAbortionFPTiming = strings.TrimSpace(in.PostAbortionFPTiming)
+	in.ImplantRemovalReason = strings.TrimSpace(in.ImplantRemovalReason)
+	in.ImplantRemovalTiming = strings.TrimSpace(in.ImplantRemovalTiming)
+	in.IUDRemovalReason = strings.TrimSpace(in.IUDRemovalReason)
+	in.IUDRemovalTiming = strings.TrimSpace(in.IUDRemovalTiming)
+	in.SideEffects = strings.TrimSpace(in.SideEffects)
+	in.CervicalScreeningMethod = strings.TrimSpace(in.CervicalScreeningMethod)
+	in.CervicalCancerStatus = strings.TrimSpace(in.CervicalCancerStatus)
+	in.CervicalCancerTreatment = strings.TrimSpace(in.CervicalCancerTreatment)
+	in.BreastCancerScreening = strings.TrimSpace(in.BreastCancerScreening)
+	in.ReferralNumber = strings.TrimSpace(in.ReferralNumber)
+	in.ReferralReason = strings.TrimSpace(in.ReferralReason)
+	in.Remarks = strings.TrimSpace(in.Remarks)
+
+	// Dependent skip-logic cleanup
+	if !in.IsRevisit {
+		in.PreviousMethod = ""
+	}
+	if !in.IsSwitching {
+		in.SwitchingReason = ""
+	}
+	if in.Sex == "M" {
+		in.PillsCOCCycles = 0
+		in.PillsPOPCycles = 0
+		in.PillsECPPieces = 0
+		in.CondomsFemaleUnits = 0
+		in.InjectableDMPAIMDoses = 0
+		in.InjectableDMPASCPADoses = 0
+		in.InjectableDMPASCSIDoses = 0
+		in.Implant3Years = false
+		in.Implant5Years = false
+		in.IUDCopperT = false
+		in.IUDHormonal3Years = false
+		in.IUDHormonal5Years = false
+		in.TubalLigation = false
+		in.FAMStandardDays = false
+		in.FAMLAM = false
+		in.FAMTwoDay = false
+		in.PostPartumFPTiming = ""
+		in.PostAbortionFPTiming = ""
+		in.ImplantRemovalReason = ""
+		in.ImplantRemovalTiming = ""
+		in.IUDRemovalReason = ""
+		in.IUDRemovalTiming = ""
+		in.SideEffects = ""
+		in.CervicalScreeningMethod = ""
+		in.CervicalCancerStatus = ""
+		in.CervicalCancerTreatment = ""
+		in.BreastCancerScreening = ""
+	} else if in.Sex == "F" {
+		in.Vasectomy = false
+	}
+	if in.ImplantRemovalReason == "" {
+		in.ImplantRemovalTiming = ""
+	}
+	if in.IUDRemovalReason == "" {
+		in.IUDRemovalTiming = ""
+	}
+	if in.CervicalCancerStatus != "2" {
+		in.CervicalCancerTreatment = ""
+	}
+	return in
+}
+
 func (s *RegistrationService) validateInput(input CreateRegistrationInput) []utils.ErrorDetail {
 	var errs []utils.ErrorDetail
 
 	if strings.TrimSpace(input.VisitDate) == "" {
 		errs = append(errs, utils.ErrorDetail{Field: "visit_date", Message: "Visit date is required"})
 	} else if !utils.IsValidDate(input.VisitDate) {
-		errs = append(errs, utils.ErrorDetail{Field: "visit_date", Message: "Visit date must be YYYY-MM-DD"})
+		errs = append(errs, utils.ErrorDetail{Field: "visit_date", Message: "Visit date must be a valid calendar date (YYYY-MM-DD)"})
 	}
 	// The client's name is optional.
-	if len([]rune(strings.TrimSpace(input.Surname))) > 100 {
-		errs = append(errs, utils.ErrorDetail{Field: "surname", Message: "Surname must be 100 characters or fewer"})
+	checkLen := func(val, field, label string, max int) {
+		if len([]rune(strings.TrimSpace(val))) > max {
+			errs = append(errs, utils.ErrorDetail{
+				Field:   field,
+				Message: fmt.Sprintf("%s must be %d characters or fewer", label, max),
+			})
+		}
 	}
-	if len([]rune(strings.TrimSpace(input.GivenName))) > 100 {
-		errs = append(errs, utils.ErrorDetail{Field: "given_name", Message: "Given name must be 100 characters or fewer"})
-	}
+	checkLen(input.NIN, "nin", "NIN", 30)
+	checkLen(input.Surname, "surname", "Surname", 100)
+	checkLen(input.GivenName, "given_name", "Given name", 100)
+	checkLen(input.PhoneNumber, "phone_number", "Phone number", 20)
+	checkLen(input.Village, "village", "Village", 100)
+	checkLen(input.Parish, "parish", "Parish", 100)
+	checkLen(input.Subcounty, "subcounty", "Subcounty", 100)
+	checkLen(input.District, "district", "District", 100)
+	checkLen(input.SideEffects, "side_effects", "Side effects", 200)
+	checkLen(input.ReferralNumber, "referral_number", "Referral number", 50)
+	checkLen(input.ReferralReason, "referral_reason", "Referral reason", 300)
+
 	if !utils.IsValidSex(input.Sex) {
 		errs = append(errs, utils.ErrorDetail{Field: "sex", Message: "Sex must be M or F"})
 	}
@@ -429,6 +535,27 @@ func (s *RegistrationService) validateInput(input CreateRegistrationInput) []uti
 	}
 	if input.IsSwitching && strings.TrimSpace(input.SwitchingReason) == "" {
 		errs = append(errs, utils.ErrorDetail{Field: "switching_reason", Message: "Reason required when switching method"})
+	}
+	if strings.TrimSpace(input.PostPartumFPTiming) != "" && strings.TrimSpace(input.PostAbortionFPTiming) != "" {
+		errs = append(errs, utils.ErrorDetail{Field: "postpartum_fp_timing", Message: "Choose either postpartum or post-abortion timing, not both"})
+	}
+	for _, q := range []struct {
+		v     int
+		field string
+		label string
+	}{
+		{input.PillsCOCCycles, "pills_coc_cycles", "CoC cycles"},
+		{input.PillsPOPCycles, "pills_pop_cycles", "POP cycles"},
+		{input.PillsECPPieces, "pills_ecp_pieces", "ECP pieces"},
+		{input.CondomsMaleUnits, "condoms_male_units", "Male condoms"},
+		{input.CondomsFemaleUnits, "condoms_female_units", "Female condoms"},
+		{input.InjectableDMPAIMDoses, "injectable_dmpa_im_doses", "DMPA-IM doses"},
+		{input.InjectableDMPASCPADoses, "injectable_dmpa_sc_pa_doses", "DMPA-SC PA doses"},
+		{input.InjectableDMPASCSIDoses, "injectable_dmpa_sc_si_doses", "DMPA-SC SI doses"},
+	} {
+		if q.v < 0 {
+			errs = append(errs, utils.ErrorDetail{Field: q.field, Message: q.label + " cannot be negative"})
+		}
 	}
 
 	return errs

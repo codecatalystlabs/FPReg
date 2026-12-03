@@ -101,9 +101,11 @@ func periodBounds(period string) (time.Time, time.Time, error) {
 }
 
 // reportAgeBand returns the report's age band key for a registration: from the
-// recorded age group, or from the exact age for rows that have no group yet.
+// recorded age group (including legacy spellings of it), or from the exact age for
+// rows that have no usable group. Run `go run ./cmd/fixages` to rewrite stored
+// rows to the canonical groups.
 func reportAgeBand(r *models.FPRegistration) string {
-	switch models.NormalizeAgeGroup(r.AgeGroup) {
+	switch models.LegacyAgeGroup(r.AgeGroup) {
 	case "<15":
 		return "BELOW_15"
 	case "15-19":
@@ -292,10 +294,11 @@ func (s *FPReportService) TallyByFacility(fromPeriod, toPeriod string, facilityI
 	}
 	for i := range regs {
 		r := &regs[i]
-		if len(r.VisitDate) < 7 {
+		vd := string(r.VisitDate)
+		if len(vd) < 7 {
 			continue
 		}
-		period := r.VisitDate[:4] + r.VisitDate[5:7]
+		period := vd[:4] + vd[5:7]
 		if out[period] == nil {
 			out[period] = map[uuid.UUID]FPReportTally{}
 		}

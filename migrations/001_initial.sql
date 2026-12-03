@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS fp_registrations (
     facility_id UUID NOT NULL REFERENCES facilities(id),
     created_by UUID NOT NULL REFERENCES users(id),
 
-    visit_date VARCHAR(10) NOT NULL,
+    visit_date DATE NOT NULL,
     serial_number INT NOT NULL,
     client_number VARCHAR(30),
     is_visitor BOOLEAN DEFAULT FALSE,

@@ -4,7 +4,7 @@ React Native (Expo) mobile application for the HMIS MCH 007 Integrated Family Pl
 
 ## Tech Stack
 
-- **React Native** with Expo SDK 52
+- **React Native** 0.88 with Expo SDK 58 (Hermes, New Architecture)
 - **TypeScript** for type safety
 - **React Navigation** (native stack + bottom tabs)
 - **Zustand** for state management
@@ -77,7 +77,8 @@ comes from `src/theme/index.ts`.
   `fonts.semibold`, `fonts.bold`): set `fontFamily`, never `fontWeight`.
 - The sign-in photograph (`assets/branding/login-bg.jpg`) is CC BY-NC 4.0 (Jonathan
   Torgovnik/Getty Images/Images of Empowerment). The licence requires attribution; the credit
-  line was removed from the sign-in screen at the owner's request on 2026-11-30.
+  line was removed from the sign-in screen at the owner's request on 2026-11-30. It is cropped
+  to the table of methods so no faces show (there are no rights to use them).
 
 ## Quick Start
 
@@ -109,6 +110,21 @@ npx expo start
 ```
 
 Then press `a` for Android or `i` for iOS.
+
+## Building Android APKs
+
+```bash
+eas build --platform android --profile preview         # ARM64 phones, ~14 MB APK
+eas build --platform android --profile preview-32bit   # also installs on 32-bit ARM phones
+eas build --platform android --profile production      # Play Store app bundle (all CPU types)
+```
+
+The preview profiles set `ANDROID_APK_ABIS`, which `app.config.js` turns into an APK-only
+build: just those CPU types, with native libraries and the JS bundle compressed. Every release
+build uses R8 and resource shrinking (`expo-build-properties` in `app.json`).
+
+Import icons per family (`import Ionicons from '@expo/vector-icons/Ionicons'`), never from
+`'@expo/vector-icons'`: the package index bundles all 19 icon fonts (~4 MB).
 
 ## Screens
 

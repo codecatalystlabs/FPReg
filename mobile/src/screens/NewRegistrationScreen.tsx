@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { AppInput } from '../components/AppInput';
 import { AppSelect } from '../components/AppSelect';
+import { AppDatePicker } from '../components/AppDatePicker';
 import { AppCheckbox } from '../components/AppCheckbox';
 import { AppSegmented } from '../components/AppSegmented';
 import { AppButton } from '../components/AppButton';
@@ -38,15 +39,53 @@ import { colors, contentColumn, haptic, spacing, typography } from '../theme';
 import type { RegistrationInput, OptionSetItem, Facility } from '../types';
 import { AxiosError } from 'axios';
 
+function isRealCalendarDate(v: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const [y, m, d] = v.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+}
+
+function formatApiError(e: unknown, fallback: string): string {
+  if (e instanceof AxiosError) {
+    const data = e.response?.data as { message?: string; errors?: Array<{ field?: string; message?: string }> } | undefined;
+    if (Array.isArray(data?.errors) && data.errors.length > 0) {
+      const lines = data.errors
+        .map((err) => err?.message)
+        .filter((m): m is string => !!m);
+      if (lines.length > 0) return lines.join('\n');
+    }
+    if (data?.message) return data.message;
+  }
+  return fallback;
+}
+
 const schema = z.object({
-  visit_date: z.string().min(1, 'Visit date is required'),
-  surname: z.string().min(1, 'Surname is required'),
-  given_name: z.string().min(1, 'Given name is required'),
+  visit_date: z.string().min(1, 'Visit date is required').refine(isRealCalendarDate, {
+    message: 'Choose a valid calendar date',
+  }),
+  is_visitor: z.boolean().optional(),
+  nin: z.string().max(30, 'NIN must be 30 characters or fewer').optional(),
+  surname: z.string().max(100, 'Surname must be 100 characters or fewer').optional(),
+  given_name: z.string().max(100, 'Given name must be 100 characters or fewer').optional(),
+  phone_number: z.string().max(20, 'Phone number must be 20 characters or fewer').optional(),
+  village: z.string().max(100, 'Village must be 100 characters or fewer').optional(),
+  parish: z.string().max(100, 'Parish must be 100 characters or fewer').optional(),
+  subcounty: z.string().max(100, 'Subcounty must be 100 characters or fewer').optional(),
+  district: z.string().max(100, 'District must be 100 characters or fewer').optional(),
   sex: z.string().min(1, 'Sex is required'),
   age_group: z.string().min(1, 'Age group is required'),
+  age: z.number().optional(),
   is_new_user: z.boolean(),
   is_revisit: z.boolean(),
   previous_method: z.string().optional(),
+  hts_code: z.string().optional(),
+  counseling_individual: z.boolean().optional(),
+  counseling_as_couple: z.boolean().optional(),
+  counseling_om: z.boolean().optional(),
+  counseling_se: z.boolean().optional(),
+  counseling_wd: z.boolean().optional(),
+  counseling_ms: z.boolean().optional(),
   is_switching: z.boolean().optional(),
   switching_reason: z.string().optional(),
   pills_coc_cycles: z.number().min(0).max(3, 'CoCs max is 3 cycles'),
@@ -64,7 +103,25 @@ const schema = z.object({
   iud_hormonal_5_years: z.boolean(),
   tubal_ligation: z.boolean(),
   vasectomy: z.boolean(),
-}).refine((d) => d.is_new_user !== d.is_revisit, {
+  fam_standard_days: z.boolean().optional(),
+  fam_lam: z.boolean().optional(),
+  fam_two_day: z.boolean().optional(),
+  postpartum_fp_timing: z.string().optional(),
+  post_abortion_fp_timing: z.string().optional(),
+  implant_removal_reason: z.string().optional(),
+  implant_removal_timing: z.string().optional(),
+  iud_removal_reason: z.string().optional(),
+  iud_removal_timing: z.string().optional(),
+  side_effects: z.string().max(200, 'Side effects must be 200 characters or fewer').optional(),
+  cervical_screening_method: z.string().optional(),
+  cervical_cancer_status: z.string().optional(),
+  cervical_cancer_treatment: z.string().optional(),
+  breast_cancer_screening: z.string().optional(),
+  screened_for_sti: z.boolean().nullable().optional(),
+  referral_number: z.string().max(50, 'Referral number must be 50 characters or fewer').optional(),
+  referral_reason: z.string().max(300, 'Referral reason must be 300 characters or fewer').optional(),
+  remarks: z.string().optional(),
+}).passthrough().refine((d) => d.is_new_user !== d.is_revisit, {
   message: 'Must be either new user or revisit',
   path: ['is_new_user'],
 }).refine((d) => !d.is_revisit || (d.previous_method != null && d.previous_method.trim().length > 0), {
@@ -85,7 +142,7 @@ const schema = z.object({
 }, {
   message: 'For female clients the oldest group is 25\u201349',
   path: ['age_group'],
-}).superRefine((d: any, ctx) => {
+}).superRefine((d, ctx) => {
   // Postpartum vs post-abortion timing: either one or none, but not both.
   if (d.postpartum_fp_timing && d.post_abortion_fp_timing) {
     ctx.addIssue({
@@ -95,8 +152,6 @@ const schema = z.object({
     });
   }
 });
-
-type FormData = z.infer<typeof schema>;
 
 const defaultValues: RegistrationInput = {
   visit_date: todayISO(), is_visitor: false, nin: '', surname: '', given_name: '',
@@ -133,7 +188,9 @@ function toOptions(items: OptionSetItem[]) {
 export function NewRegistrationScreen() {
   const nav = useNavigation();
   const user = useAuthStore((s) => s.user);
-  const isDistrictBiostat = user?.role === 'district_biostatistician';
+  const needsFacilityPicker =
+    user?.role === 'district_biostatistician' ||
+    (user?.role === 'superadmin' && !user?.facility_id);
   const sets = useOptionSetStore((s) => s.sets);
   const fetchSets = useOptionSetStore((s) => s.fetchAll);
   const [submitting, setSubmitting] = useState(false);
@@ -146,7 +203,7 @@ export function NewRegistrationScreen() {
   useEffect(() => { fetchSets(); }, []);
 
   // The reporting-facility picker shows this list loading, failing (tap to retry) or loaded
-  const facilityList = useAsyncList<Facility>(useCallback(() => facilitiesApi.listAll(), []), isDistrictBiostat);
+  const facilityList = useAsyncList<Facility>(useCallback(() => facilitiesApi.listAll(), []), needsFacilityPicker);
   const districtFacilities = facilityList.items;
 
   const { control, handleSubmit, watch, setValue, reset, formState: { errors } } = useForm<RegistrationInput>({
@@ -252,17 +309,73 @@ export function NewRegistrationScreen() {
     }
   }, [showSideEffects, setValue]);
 
+  // Clear sex-specific hidden fields when sex changes so stale values never lock out valid methods
+  useEffect(() => {
+    if (watchSex === 'M') {
+      setValue('pills_coc_cycles', 0);
+      setValue('pills_pop_cycles', 0);
+      setValue('pills_ecp_pieces', 0);
+      setValue('condoms_female_units', 0);
+      setValue('injectable_dmpa_im_doses', 0);
+      setValue('injectable_dmpa_sc_pa_doses', 0);
+      setValue('injectable_dmpa_sc_si_doses', 0);
+      setValue('implant_3_years', false);
+      setValue('implant_5_years', false);
+      setValue('iud_copper_t', false);
+      setValue('iud_hormonal_3_years', false);
+      setValue('iud_hormonal_5_years', false);
+      setValue('tubal_ligation', false);
+      setValue('fam_standard_days', false);
+      setValue('fam_lam', false);
+      setValue('fam_two_day', false);
+      setValue('postpartum_fp_timing', '');
+      setValue('post_abortion_fp_timing', '');
+      setValue('implant_removal_reason', '');
+      setValue('implant_removal_timing', '');
+      setValue('iud_removal_reason', '');
+      setValue('iud_removal_timing', '');
+      setValue('side_effects', '');
+      setValue('cervical_screening_method', '');
+      setValue('cervical_cancer_status', '');
+      setValue('cervical_cancer_treatment', '');
+      setValue('breast_cancer_screening', '');
+    } else if (watchSex === 'F') {
+      setValue('vasectomy', false);
+    }
+  }, [watchSex, setValue]);
+
+  // Clear dependent fields when their controlling toggle or option is cleared
+  useEffect(() => {
+    if (!watchRevisit) setValue('previous_method', '');
+  }, [watchRevisit, setValue]);
+
+  useEffect(() => {
+    if (!watchSwitching) setValue('switching_reason', '');
+  }, [watchSwitching, setValue]);
+
+  useEffect(() => {
+    if (!watchImplRemoval) setValue('implant_removal_timing', '');
+  }, [watchImplRemoval, setValue]);
+
+  useEffect(() => {
+    if (!watchIudRemoval) setValue('iud_removal_timing', '');
+  }, [watchIudRemoval, setValue]);
+
+  useEffect(() => {
+    if (watchCervStatus !== '2') setValue('cervical_cancer_treatment', '');
+  }, [watchCervStatus, setValue]);
+
   const onSubmit = async (data: RegistrationInput) => {
     setSubmitting(true);
     try {
-      if (isDistrictBiostat && !entryFacilityId) {
+      if (needsFacilityPicker && !entryFacilityId) {
         Alert.alert('Select the reporting facility', 'Choose the facility this entry belongs to, at the top of the form.');
         setSubmitting(false);
         return;
       }
       const result = await registrationsApi.create(
         data,
-        isDistrictBiostat ? { facilityId: entryFacilityId } : undefined,
+        needsFacilityPicker ? { facilityId: entryFacilityId } : undefined,
       );
       // The New entry tab stays mounted, so clear the form before leaving: the next client starts blank
       reset({ ...defaultValues, visit_date: todayISO() });
@@ -270,7 +383,7 @@ export function NewRegistrationScreen() {
       setSaved({ clientNumber: result.client_number || '' });
     } catch (e) {
       const fallback = 'Check your connection and try again. Nothing you entered has been lost.';
-      const msg = e instanceof AxiosError ? e.response?.data?.message || fallback : fallback;
+      const msg = formatApiError(e, fallback);
       haptic('error');
       Alert.alert("Couldn't save the entry", msg);
       logger.error('Registration', 'Create failed', e);
@@ -299,7 +412,7 @@ export function NewRegistrationScreen() {
       >
         <View style={contentColumn}>
 
-        {isDistrictBiostat && (
+        {needsFacilityPicker && (
           <FormSection title="Reporting facility" icon="business" subtitle="The entry is saved under this facility">
             <AppSelect
               label="Facility"
@@ -309,7 +422,7 @@ export function NewRegistrationScreen() {
               }))}
               value={entryFacilityId}
               onChange={setEntryFacilityId}
-              placeholder="Select a facility in your district"
+              placeholder="Select a facility"
               noun="facilities"
               loading={facilityList.loading}
               loadFailed={facilityList.failed}
@@ -322,7 +435,7 @@ export function NewRegistrationScreen() {
         {/* Visit Info */}
         <FormSection title="Visit information" icon="calendar">
           <Controller control={control} name="visit_date" render={({ field }) => (
-            <AppInput label="Visit date" value={field.value} onChangeText={field.onChange} placeholder="YYYY-MM-DD" keyboardType="numbers-and-punctuation" helpText="Year, month, day. For example 2026-11-29" error={errors.visit_date?.message} required />
+            <AppDatePicker label="Visit date" value={field.value} onChange={field.onChange} error={errors.visit_date?.message} required />
           )} />
           <Controller control={control} name="is_visitor" render={({ field }) => (
             <AppCheckbox label="Visitor (no client number)" value={field.value} onChange={field.onChange} helpText="Tick if the client will not return for refills" />
@@ -332,16 +445,16 @@ export function NewRegistrationScreen() {
         {/* Client Info */}
         <FormSection title="Client information" icon="person" tag="Columns 2–7">
           <Controller control={control} name="nin" render={({ field }) => (
-            <AppInput label="NIN" value={field.value} onChangeText={field.onChange} placeholder="National ID number" autoCapitalize="characters" autoCorrect={false} />
+            <AppInput label="NIN" value={field.value} onChangeText={field.onChange} placeholder="National ID number" autoCapitalize="characters" autoCorrect={false} maxLength={30} error={errors.nin?.message} />
           )} />
           <Controller control={control} name="surname" render={({ field }) => (
-            <AppInput label="Surname" value={field.value} onChangeText={field.onChange} autoCapitalize="words" error={errors.surname?.message} required />
+            <AppInput label="Surname" value={field.value} onChangeText={field.onChange} autoCapitalize="words" maxLength={100} error={errors.surname?.message} />
           )} />
           <Controller control={control} name="given_name" render={({ field }) => (
-            <AppInput label="Given name" value={field.value} onChangeText={field.onChange} autoCapitalize="words" error={errors.given_name?.message} required />
+            <AppInput label="Given name" value={field.value} onChangeText={field.onChange} autoCapitalize="words" maxLength={100} error={errors.given_name?.message} />
           )} />
           <Controller control={control} name="phone_number" render={({ field }) => (
-            <AppInput label="Phone" value={field.value} onChangeText={field.onChange} keyboardType="phone-pad" />
+            <AppInput label="Phone" value={field.value} onChangeText={field.onChange} keyboardType="phone-pad" maxLength={20} error={errors.phone_number?.message} />
           )} />
           <Controller control={control} name="sex" render={({ field }) => (
             <AppSegmented label="Sex" options={[{ value: 'F', label: 'Female' }, { value: 'M', label: 'Male' }]} value={field.value} onChange={field.onChange} error={errors.sex?.message} required />
@@ -359,16 +472,16 @@ export function NewRegistrationScreen() {
           )} />
           <FieldGroup title="Physical address">
             <Controller control={control} name="village" render={({ field }) => (
-              <AppInput label="Village/Cell/Zone" value={field.value} onChangeText={field.onChange} autoCapitalize="words" />
+              <AppInput label="Village/Cell/Zone" value={field.value} onChangeText={field.onChange} autoCapitalize="words" maxLength={100} />
             )} />
             <Controller control={control} name="parish" render={({ field }) => (
-              <AppInput label="Parish/Ward" value={field.value} onChangeText={field.onChange} autoCapitalize="words" />
+              <AppInput label="Parish/Ward" value={field.value} onChangeText={field.onChange} autoCapitalize="words" maxLength={100} />
             )} />
             <Controller control={control} name="subcounty" render={({ field }) => (
-              <AppInput label="Subcounty/Division" value={field.value} onChangeText={field.onChange} autoCapitalize="words" />
+              <AppInput label="Subcounty/Division" value={field.value} onChangeText={field.onChange} autoCapitalize="words" maxLength={100} />
             )} />
             <Controller control={control} name="district" render={({ field }) => (
-              <AppInput label="District/City" value={field.value} onChangeText={field.onChange} autoCapitalize="words" />
+              <AppInput label="District/City" value={field.value} onChangeText={field.onChange} autoCapitalize="words" maxLength={100} />
             )} />
           </FieldGroup>
         </FormSection>
@@ -452,7 +565,7 @@ export function NewRegistrationScreen() {
               <View style={styles.fieldRow}>
                 <View style={styles.fieldCell}>
                   <Controller control={control} name="pills_coc_cycles" render={({ field }) => (
-                    <AppInput label="CoCs" value={String(field.value)} onChangeText={(v) => field.onChange(Math.min(3, Math.max(0, parseInt(v) || 0)))} keyboardType="number-pad" selectTextOnFocus disabled={methodDisabled.pills} />
+                    <AppInput label="CoCs" value={String(field.value)} onChangeText={(v) => field.onChange(parseQtyWhileTyping(v, 3))} keyboardType="number-pad" selectTextOnFocus disabled={methodDisabled.pills} />
                   )} />
                 </View>
                 <View style={styles.fieldCell}>
@@ -513,9 +626,9 @@ export function NewRegistrationScreen() {
             {watchSex !== 'F' && <Controller control={control} name="vasectomy" render={({ field }) => (<AppCheckbox label="Vasectomy" value={field.value} onChange={field.onChange} disabled={methodDisabled.permanent} />)} />}
             {watchSex !== 'M' && (
               <>
-                <Controller control={control} name="fam_standard_days" render={({ field }) => (<AppCheckbox label="Standard Days" value={field.value} onChange={field.onChange} disabled={methodDisabled.fam} />)} />
-                <Controller control={control} name="fam_lam" render={({ field }) => (<AppCheckbox label="LAM" value={field.value} onChange={field.onChange} disabled={methodDisabled.fam} />)} />
-                <Controller control={control} name="fam_two_day" render={({ field }) => (<AppCheckbox label="Two Day Method" value={field.value} onChange={field.onChange} disabled={methodDisabled.fam} />)} />
+                <Controller control={control} name="fam_standard_days" render={({ field }) => (<AppCheckbox label="Standard Days" value={field.value} onChange={field.onChange} disabled={methodDisabled.fam || (hasFam && !famSd)} />)} />
+                <Controller control={control} name="fam_lam" render={({ field }) => (<AppCheckbox label="LAM" value={field.value} onChange={field.onChange} disabled={methodDisabled.fam || (hasFam && !famLam)} />)} />
+                <Controller control={control} name="fam_two_day" render={({ field }) => (<AppCheckbox label="Two Day Method" value={field.value} onChange={field.onChange} disabled={methodDisabled.fam || (hasFam && !famTwo)} />)} />
               </>
             )}
           </FieldGroup>
@@ -675,10 +788,10 @@ export function NewRegistrationScreen() {
         {/* Referral */}
         <FormSection title="Referral and remarks" icon="share" tag="Columns 26–27">
           <Controller control={control} name="referral_number" render={({ field }) => (
-            <AppInput label="Referral number" value={field.value} onChangeText={field.onChange} />
+            <AppInput label="Referral number" value={field.value} onChangeText={field.onChange} maxLength={50} error={errors.referral_number?.message} />
           )} />
           <Controller control={control} name="referral_reason" render={({ field }) => (
-            <AppInput label="Reason for referral" value={field.value} onChangeText={field.onChange} />
+            <AppInput label="Reason for referral" value={field.value} onChangeText={field.onChange} maxLength={300} error={errors.referral_reason?.message} />
           )} />
           <Controller control={control} name="remarks" render={({ field }) => (
             <AppInput label="Remarks" value={field.value} onChangeText={field.onChange} multiline numberOfLines={3} />

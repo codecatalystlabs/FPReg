@@ -27,8 +27,8 @@
 }
 
 /* ---- Report section heading and period slicer ---- */
-.report-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3) var(--space-6); margin-top: var(--space-3); }
-.report-title { margin: 0; font: 700 20px/28px var(--font-sans); letter-spacing: -0.01em; color: var(--text-primary); }
+.report-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2) var(--space-6); margin-top: var(--space-1); }
+.report-title { margin: 0; font: 700 18px/24px var(--font-sans); letter-spacing: -0.01em; color: var(--text-primary); }
 .report-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); margin: 0; font: var(--weight-regular) var(--body-size)/var(--body-lh) var(--font-sans); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 
 .pbi-slicer { min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -44,10 +44,10 @@
 
 /* ---- Card visual: one callout value over its category label. The value stands
    alone, so it takes proportional figures (the tabular 1 has a foot serif). ---- */
-.pbi-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 112px; padding: var(--space-3); text-align: center; text-decoration: none; color: var(--pbi-ink); transition: background-color var(--duration-fast) var(--ease-standard); }
-.pbi-card__value { display: grid; place-items: center; min-height: 48px; font: 400 40px/48px var(--pbi-font); letter-spacing: -0.01em; font-variant-numeric: lining-nums proportional-nums; color: var(--pbi-ink); white-space: nowrap; transition: opacity var(--duration-base) var(--ease-standard); }
-.pbi-card__value[data-size="m"] { font-size: 30px; }
-.pbi-card__value[data-size="s"] { font-size: 22px; }
+.pbi-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 80px; padding: var(--space-2) var(--space-3); text-align: center; text-decoration: none; color: var(--pbi-ink); transition: background-color var(--duration-fast) var(--ease-standard); }
+.pbi-card__value { display: grid; place-items: center; min-height: 40px; font: 400 32px/40px var(--pbi-font); letter-spacing: -0.01em; font-variant-numeric: lining-nums proportional-nums; color: var(--pbi-ink); white-space: nowrap; transition: opacity var(--duration-base) var(--ease-standard); }
+.pbi-card__value[data-size="m"] { font-size: 26px; }
+.pbi-card__value[data-size="s"] { font-size: 20px; }
 .pbi-card__value .skeleton { width: 72px; height: 14px; }
 .pbi-card__label { font: 400 13px/18px var(--pbi-font); color: var(--pbi-ink-2); }
 .pbi-card:hover { text-decoration: none; color: var(--pbi-ink); }
@@ -56,7 +56,7 @@
 .pbi-card[aria-busy="true"] .pbi-card__value:not(:has(.skeleton)) { opacity: .4; }
 
 /* ---- Visual container ---- */
-.visual { position: relative; display: flex; flex-direction: column; min-width: 0; padding: var(--space-3) var(--space-4) var(--space-4); font-family: var(--pbi-font); }
+.visual { position: relative; display: flex; flex-direction: column; min-width: 0; padding: var(--space-3) var(--space-3) var(--space-2); font-family: var(--pbi-font); }
 .visual[hidden] { display: none; }
 .visual__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }
 .visual__titles { min-width: 0; }
@@ -81,7 +81,7 @@
 
 /* Plot area. Its height is set per visual (--visual-h); it stretches when the
    grid row is taller, and fills the dialog in focus mode. */
-.visual__body { position: relative; flex: 1 1 var(--visual-h, 280px); min-height: var(--visual-h, 280px); margin-top: var(--space-2); }
+.visual__body { position: relative; flex: 1 1 var(--visual-h, 280px); min-height: var(--visual-h, 280px); margin-top: var(--space-1); }
 .visual__body.is-message { display: flex; }
 .visual__body.is-table { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
 .visual .dash-skel { padding: var(--space-4) 0; }
@@ -148,11 +148,11 @@ a.pbi-mark { cursor: pointer; }
 
 @media (max-width: 767.98px) {
   .report-head { align-items: stretch; flex-direction: column; }
-  .pbi-card { min-height: 96px; }
-  .pbi-card__value { min-height: 40px; font-size: 32px; line-height: 40px; }
-  .pbi-card__value[data-size="m"] { font-size: 24px; }
-  .pbi-card__value[data-size="s"] { font-size: 18px; }
-  .visual { padding: var(--space-3) var(--space-3) var(--space-3); }
+  .pbi-card { min-height: 68px; }
+  .pbi-card__value { min-height: 32px; font-size: 26px; line-height: 32px; }
+  .pbi-card__value[data-size="m"] { font-size: 22px; }
+  .pbi-card__value[data-size="s"] { font-size: 17px; }
+  .visual { padding: var(--space-2) var(--space-3); }
   .visual__tools { margin-right: -4px; }
   .pbi-focus { width: 100vw; height: 100dvh; border-radius: 0; }
   :root .visual[data-focus] { padding: var(--space-2) var(--space-3) var(--space-3); }

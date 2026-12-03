@@ -12,6 +12,7 @@ import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
 import { useForm, Controller } from 'react-hook-form';
 import { AppInput } from '../components/AppInput';
 import { AppSelect } from '../components/AppSelect';
+import { AppDatePicker } from '../components/AppDatePicker';
 import { AppCheckbox } from '../components/AppCheckbox';
 import { AppSegmented } from '../components/AppSegmented';
 import { AppButton } from '../components/AppButton';
@@ -83,16 +84,32 @@ function regToInput(reg: FPRegistration): RegistrationInput {
   };
 }
 
+function formatApiError(e: unknown, fallback: string): string {
+  if (e instanceof AxiosError) {
+    const data = e.response?.data as { message?: string; errors?: Array<{ field?: string; message?: string }> } | undefined;
+    if (Array.isArray(data?.errors) && data.errors.length > 0) {
+      const lines = data.errors
+        .map((err) => err?.message)
+        .filter((m): m is string => !!m);
+      if (lines.length > 0) return lines.join('\n');
+    }
+    if (data?.message) return data.message;
+  }
+  return fallback;
+}
+
 export function EditRegistrationScreen() {
   const { params } = useRoute<RouteP>();
   const nav = useNavigation();
   const sets = useOptionSetStore((s) => s.sets);
+  const fetchSets = useOptionSetStore((s) => s.fetchAll);
   const [reg, setReg] = useState<FPRegistration | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
+    fetchSets();
     (async () => {
       try {
         const data = await registrationsApi.getById(params.id);
@@ -103,7 +120,7 @@ export function EditRegistrationScreen() {
         setLoading(false);
       }
     })();
-  }, [params.id]);
+  }, [params.id, fetchSets]);
 
   if (loading) return <FormSkeleton />;
   if (error || !reg) return <ErrorState title="Couldn't load this entry" message="Go back and open it again when you have a connection." />;
@@ -148,6 +165,14 @@ function EditForm({
     if (watchSex === 'F' && watchAgeGroup === '50+') setValue('age_group', '');
   }, [watchSex, watchAgeGroup, setValue]);
 
+  useEffect(() => {
+    if (!watchRevisit) setValue('previous_method', '');
+  }, [watchRevisit, setValue]);
+
+  useEffect(() => {
+    if (!watchSwitching) setValue('switching_reason', '');
+  }, [watchSwitching, setValue]);
+
   const opts = useMemo(() => ({
     hts: toOptions(sets.hts_code || []),
     fpMethod: toOptions(sets.fp_method || []),
@@ -164,10 +189,30 @@ function EditForm({
   }), [sets]);
 
   const onSubmit = async (data: RegistrationInput) => {
-    if (!data.age_group) {
-      Alert.alert('Choose an age group', "The client's age group is required.");
+    const problems: string[] = [];
+    if (!data.visit_date || !/^\d{4}-\d{2}-\d{2}$/.test(data.visit_date)) {
+      problems.push('Visit date is required.');
+    }
+    if (!data.sex) problems.push('Sex is required.');
+    if (!data.age_group) problems.push("The client's age group is required.");
+    if (data.sex === 'F' && data.age_group === '50+') {
+      problems.push('For female clients the oldest group is 25\u201349.');
+    }
+    if (data.is_new_user === data.is_revisit) {
+      problems.push('Choose either New user or Revisit.');
+    }
+    if (data.is_revisit && !data.previous_method?.trim()) {
+      problems.push('Previous method is required for a revisit.');
+    }
+    if (data.is_switching && !data.switching_reason?.trim()) {
+      problems.push('Reason for switching is required when switching method.');
+    }
+    if (problems.length > 0) {
+      haptic('warning');
+      Alert.alert('Check the form', problems.join('\n'));
       return;
     }
+
     setSubmitting(true);
     try {
       await registrationsApi.update(reg.id, data);
@@ -177,7 +222,8 @@ function EditForm({
       ]);
     } catch (e) {
       const fallback = 'Check your connection and try again. Your changes are still on this screen.';
-      const msg = e instanceof AxiosError ? e.response?.data?.message || fallback : fallback;
+      const msg = formatApiError(e, fallback);
+      haptic('error');
       Alert.alert("Couldn't save your changes", msg);
       logger.error('Registration', 'Update failed', e);
     } finally {
@@ -189,12 +235,18 @@ function EditForm({
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Reveal rise={6} style={contentColumn}>
+        <FormSection title="Visit information" icon="calendar">
+          <Controller control={control} name="visit_date" render={({ field }) => (
+            <AppDatePicker label="Visit date" value={field.value} onChange={field.onChange} required />
+          )} />
+        </FormSection>
+
         <FormSection title="Client information" icon="person">
           <Controller control={control} name="surname" render={({ field }) => (
-            <AppInput label="Surname" value={field.value} onChangeText={field.onChange} autoCapitalize="words" required />
+            <AppInput label="Surname" value={field.value} onChangeText={field.onChange} autoCapitalize="words" maxLength={100} />
           )} />
           <Controller control={control} name="given_name" render={({ field }) => (
-            <AppInput label="Given name" value={field.value} onChangeText={field.onChange} autoCapitalize="words" required />
+            <AppInput label="Given name" value={field.value} onChangeText={field.onChange} autoCapitalize="words" maxLength={100} />
           )} />
           <Controller control={control} name="sex" render={({ field }) => (
             <AppSegmented label="Sex" options={[{ value: 'F', label: 'Female' }, { value: 'M', label: 'Male' }]} value={field.value} onChange={field.onChange} required />
@@ -216,7 +268,7 @@ function EditForm({
             />
           )} />
           <Controller control={control} name="phone_number" render={({ field }) => (
-            <AppInput label="Phone" value={field.value} onChangeText={field.onChange} keyboardType="phone-pad" />
+            <AppInput label="Phone" value={field.value} onChangeText={field.onChange} keyboardType="phone-pad" maxLength={20} />
           )} />
         </FormSection>
 
@@ -233,7 +285,7 @@ function EditForm({
           />
           {watchRevisit && (
             <Controller control={control} name="previous_method" render={({ field }) => (
-              <AppSelect label="Previous method" options={opts.fpMethod} value={field.value} onChange={field.onChange} />
+              <AppSelect label="Previous method" options={opts.fpMethod} value={field.value} onChange={field.onChange} required />
             )} />
           )}
           <Controller control={control} name="hts_code" render={({ field }) => (
@@ -269,14 +321,14 @@ function EditForm({
           )} />
           {watchSwitching && (
             <Controller control={control} name="switching_reason" render={({ field }) => (
-              <AppSelect label="Reason for switching" options={opts.switchReason} value={field.value} onChange={field.onChange} />
+              <AppSelect label="Reason for switching" options={opts.switchReason} value={field.value} onChange={field.onChange} required />
             )} />
           )}
         </FormSection>
 
         <FormSection title="Referral and remarks" icon="document-text">
           <Controller control={control} name="referral_number" render={({ field }) => (
-            <AppInput label="Referral number" value={field.value} onChangeText={field.onChange} />
+            <AppInput label="Referral number" value={field.value} onChangeText={field.onChange} maxLength={50} />
           )} />
           <Controller control={control} name="remarks" render={({ field }) => (
             <AppInput label="Remarks" value={field.value} onChangeText={field.onChange} multiline numberOfLines={3} />

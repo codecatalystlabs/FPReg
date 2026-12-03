@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text, ActivityIndicator, StyleSheet, StyleProp, ViewStyle } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { PressableScale } from './PressableScale';
 import { colors, radii, sizes, spacing, typography } from '../theme';
 

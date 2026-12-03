@@ -24,9 +24,16 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupFormChrome();
 });
 
+function needsFacilityPicker(user) {
+  if (!user) return false;
+  if (user.role === 'district_biostatistician') return true;
+  if (user.role === 'superadmin' && !user.facility_id) return true;
+  return false;
+}
+
 function setupDistrictFacilityPicker() {
   const u = App.user;
-  if (!u || u.role !== 'district_biostatistician') return;
+  if (!needsFacilityPicker(u)) return;
   const sec = document.getElementById('district_entry_facility_section');
   const sel = document.getElementById('entry_facility_id');
   if (!sec || !sel) return;
@@ -46,6 +53,7 @@ function setDefaults(keepDate) {
   const today = App.localDate();
   const visitDate = document.getElementById('visit_date');
   if (!visitDate) return;
+  visitDate.max = today;
   if (keepDate) visitDate.value = keepDate;
   else if (!visitDate.value) visitDate.value = today;
   const note = document.getElementById('visit_date_note');
@@ -169,7 +177,17 @@ function populateCheckboxGroup(containerId, items) {
       <label class="code-chip" for="se_${code}" title="${desc}">${code}<span class="visually-hidden">: ${desc}</span></label>`;
     container.appendChild(div);
   });
+  // Enforce single-select across side-effect chips (matches collectFormData)
+  container.addEventListener('change', (e) => {
+    const target = e.target;
+    if (!target || !target.classList.contains('side-effect-check') || !target.checked) return;
+    container.querySelectorAll('.side-effect-check').forEach(cb => {
+      if (cb !== target) cb.checked = false;
+    });
+  });
 }
+
+let refreshSkipLogic = () => {};
 
 function setupSkipLogic() {
   // New User / Revisit mutual exclusion
@@ -313,6 +331,7 @@ function setupSkipLogic() {
 
     const pillsGroup = document.getElementById('pills_group');
     const condomsGroup = document.getElementById('condoms_group');
+    const femaleCondomField = document.getElementById('condoms_female_field');
     const injectablesGroup = document.getElementById('injectables_group');
     const implantsGroup = document.getElementById('implants_group');
     const iudsGroup = document.getElementById('iuds_group');
@@ -322,10 +341,11 @@ function setupSkipLogic() {
     if (val === 'M') {
       vasGroup?.classList.remove('skip-hidden');
       tlGroup?.classList.add('skip-hidden');
+      femaleCondomField?.classList.add('skip-hidden');
       cervicalGroup?.classList.add('skip-hidden');
       breastGroup?.classList.add('skip-hidden');
 
-      // For males: only show condoms + vasectomy; hide all other method groups and female-only sections
+      // For males: only show male condoms + vasectomy; hide all other method groups and female-only sections
       pillsGroup?.classList.add('skip-hidden');
       injectablesGroup?.classList.add('skip-hidden');
       implantsGroup?.classList.add('skip-hidden');
@@ -347,6 +367,7 @@ function setupSkipLogic() {
       });
       ['implant_3_years', 'implant_5_years',
        'iud_copper_t', 'iud_hormonal_3_years', 'iud_hormonal_5_years',
+       'tubal_ligation',
        'fam_standard_days', 'fam_lam', 'fam_two_day'
       ].forEach(id => {
         const el = document.getElementById(id);
@@ -354,14 +375,21 @@ function setupSkipLogic() {
       });
       ['postpartum_fp_timing', 'post_abortion_fp_timing',
        'implant_removal_reason', 'implant_removal_timing',
-       'iud_removal_reason', 'iud_removal_timing'
+       'iud_removal_reason', 'iud_removal_timing',
+       'cervical_screening_method', 'cervical_cancer_status',
+       'cervical_cancer_treatment', 'breast_cancer_screening'
       ].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = '';
       });
+      toggleCCTreatment();
+      enforceLarcMutualExclusion();
     } else if (val === 'F') {
       vasGroup?.classList.add('skip-hidden');
+      const vasEl = document.getElementById('vasectomy');
+      if (vasEl) vasEl.checked = false;
       tlGroup?.classList.remove('skip-hidden');
+      femaleCondomField?.classList.remove('skip-hidden');
       cervicalGroup?.classList.remove('skip-hidden');
       breastGroup?.classList.remove('skip-hidden');
       postPregSection?.classList.remove('skip-hidden');
@@ -377,6 +405,7 @@ function setupSkipLogic() {
     } else {
       vasGroup?.classList.remove('skip-hidden');
       tlGroup?.classList.remove('skip-hidden');
+      femaleCondomField?.classList.remove('skip-hidden');
       cervicalGroup?.classList.remove('skip-hidden');
       breastGroup?.classList.remove('skip-hidden');
       postPregSection?.classList.remove('skip-hidden');
@@ -576,8 +605,16 @@ function setupSkipLogic() {
     });
   });
 
+  refreshSkipLogic = () => {
+    toggleRevisitFields();
+    toggleSwitching();
+    toggleCCTreatment();
+    enforceLarcMutualExclusion();
+    toggleSexFields();
+  };
+
   // Initial pass runs last: toggleSexFields() -> updateMethodGroups() needs the method id lists above.
-  toggleSexFields();
+  refreshSkipLogic();
 }
 
 function collectFormData() {
@@ -678,8 +715,9 @@ function setupFormSubmission() {
       const payload = collectFormData();
       let path = '/registrations';
       const facSel = document.getElementById('entry_facility_id');
-      const fid = App.user && App.user.role === 'district_biostatistician' ? (facSel?.value || '') : '';
-      if (App.user && App.user.role === 'district_biostatistician') {
+      const pickFac = needsFacilityPicker(App.user);
+      const fid = pickFac ? (facSel?.value || '') : '';
+      if (pickFac) {
         if (!fid) {
           showValidationErrors([{ field: 'entry_facility_id', message: 'Choose the facility this entry belongs to' }]);
           return;
@@ -695,7 +733,7 @@ function setupFormSubmission() {
       // The next client is usually from the same day's register, at the same facility: keep both, and say so
       setDefaults(payload.visit_date);
       if (fid && facSel) { facSel.value = fid; facSel._picker?.sync(); }
-      setupSkipLogic();
+      refreshSkipLogic();
       showSaved(saved, { facilityName });
       if (typeof Shell !== 'undefined') Shell.loadTodayBadge(true);
       document.getElementById('nin')?.focus({ preventScroll: true });
@@ -838,7 +876,7 @@ function setupFormChrome() {
   form.addEventListener('input', refresh);
   form.addEventListener('change', refresh);
   // 'reset' fires before fields are restored; read them afterwards.
-  form.addEventListener('reset', () => setTimeout(() => { syncSexRadios(); refresh(); }, 0));
+  form.addEventListener('reset', () => setTimeout(() => { syncSexRadios(); refreshSkipLogic(); refresh(); }, 0));
 
   /* ---- Notice strip: copy the client number, jump to a field, dismiss ---- */
   document.getElementById('entryNotice')?.addEventListener('click', async (e) => {

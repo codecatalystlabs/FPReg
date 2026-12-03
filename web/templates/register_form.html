@@ -85,7 +85,7 @@
               <div class="field-grid">
                 <div class="field">
                   <label for="nin" class="form-label">NIN</label>
-                  <input type="text" class="form-control" id="nin" placeholder="National ID number" autocomplete="off" spellcheck="false" aria-describedby="nin_help">
+                  <input type="text" class="form-control" id="nin" placeholder="National ID number" autocomplete="off" spellcheck="false" maxlength="30" aria-describedby="nin_help">
                   <div class="form-text" id="nin_help">From client’s national ID card</div>
                 </div>
                 <div class="field">
@@ -98,7 +98,7 @@
                 </div>
                 <div class="field">
                   <label for="phone_number" class="form-label">Phone number</label>
-                  <input type="tel" class="form-control" id="phone_number" placeholder="e.g. 0772123456" autocomplete="off" inputmode="tel">
+                  <input type="tel" class="form-control" id="phone_number" placeholder="e.g. 0772123456" autocomplete="off" inputmode="tel" maxlength="20">
                 </div>
                 <div class="field">
                   <span class="form-label" id="sex_label">Sex <span class="req">*</span></span>
@@ -127,19 +127,19 @@
                 <div class="field-grid cols-180">
                   <div class="field">
                     <label for="village" class="form-label">Village / Cell / Zone</label>
-                    <input type="text" class="form-control" id="village" autocomplete="off">
+                    <input type="text" class="form-control" id="village" autocomplete="off" maxlength="100">
                   </div>
                   <div class="field">
                     <label for="parish" class="form-label">Parish / Ward</label>
-                    <input type="text" class="form-control" id="parish" autocomplete="off">
+                    <input type="text" class="form-control" id="parish" autocomplete="off" maxlength="100">
                   </div>
                   <div class="field">
                     <label for="subcounty" class="form-label">Subcounty / Division</label>
-                    <input type="text" class="form-control" id="subcounty" autocomplete="off">
+                    <input type="text" class="form-control" id="subcounty" autocomplete="off" maxlength="100">
                   </div>
                   <div class="field">
                     <label for="district" class="form-label">District / City</label>
-                    <input type="text" class="form-control" id="district" autocomplete="off">
+                    <input type="text" class="form-control" id="district" autocomplete="off" maxlength="100">
                   </div>
                 </div>
               </div>
@@ -234,7 +234,7 @@
                     <label class="chip" for="is_switching"><i class="ph ph-circle off" aria-hidden="true"></i><i class="ph-fill ph-check-circle on" aria-hidden="true"></i>Client is switching method</label>
                   </div>
                   <div class="field" id="switching_reason_group">
-                    <label for="switching_reason" class="form-label">Reason for switching</label>
+                    <label for="switching_reason" class="form-label">Reason for switching <span class="req">*</span></label>
                     <select class="form-select" id="switching_reason">
                       <option value="">Select reason</option>
                     </select>
@@ -282,7 +282,7 @@
                     <input type="number" class="qty-input" id="condoms_male_units" min="0" max="144" value="0" inputmode="numeric">
                     <span class="qty-unit">units</span>
                   </div>
-                  <div class="qty-field">
+                  <div class="qty-field" id="condoms_female_field">
                     <label for="condoms_female_units">Female condoms</label>
                     <input type="number" class="qty-input" id="condoms_female_units" min="0" value="0" inputmode="numeric">
                     <span class="qty-unit">units</span>
@@ -503,11 +503,11 @@
               <div class="field-grid" style="grid-template-columns:minmax(0,1fr) minmax(0,2fr)">
                 <div class="field">
                   <label for="referral_number" class="form-label">Referral number</label>
-                  <input type="text" class="form-control" id="referral_number" autocomplete="off">
+                  <input type="text" class="form-control" id="referral_number" autocomplete="off" maxlength="50">
                 </div>
                 <div class="field">
                   <label for="referral_reason" class="form-label">Reason for referral</label>
-                  <input type="text" class="form-control" id="referral_reason" autocomplete="off">
+                  <input type="text" class="form-control" id="referral_reason" autocomplete="off" maxlength="300">
                 </div>
                 <div class="field field-span-all">
                   <label for="remarks" class="form-label">Remarks</label>
@@ -557,6 +557,6 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="{{.BasePath}}/static/js/app.js?v=20261130.2"></script>
   <script src="{{.BasePath}}/static/js/reminders.js?v=20261130.1"></script>
-  <script src="{{.BasePath}}/static/js/registration.js?v=20261130.2"></script>
+  <script src="{{.BasePath}}/static/js/registration.js?v=20261203.1"></script>
 </body>
 </html>

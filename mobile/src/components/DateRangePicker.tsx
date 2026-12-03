@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { addMonths, dayLabel, dayOfMonth, monthLabel, monthOf, monthWeeks, rangeLabel, WEEK_HEADINGS } from '../utils/dates';
 import { todayISO } from '../utils/format';
 import { colors, fonts, haptic, numeric, radii, spacing, typography } from '../theme';

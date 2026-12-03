@@ -3,3 +3,7 @@ node_modules/
 mobile/.expo/
 mobile/android/
 mobile/ios/
+# Google Play service-account keys (for eas submit). Never commit.
+mobile/credentials.json
+mobile/*service-account*.json
+mobile/fresh-fusion-*.json

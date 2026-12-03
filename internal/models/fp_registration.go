@@ -37,6 +37,36 @@ func NormalizeAgeGroup(g string) string {
 	return ""
 }
 
+// LegacyAgeGroup maps the spellings older entries, imports and API clients used
+// for an age band (e.g. "15–19", "15_19", "16-19", "10-14", "50 plus", "50_PLUS",
+// "BELOW_15") to its canonical code. It returns "" when g is not recognisable.
+// Unlike NormalizeAgeGroup it is for reading stored data, not validating input.
+func LegacyAgeGroup(g string) string {
+	if n := NormalizeAgeGroup(g); n != "" {
+		return n
+	}
+	s := strings.ToLower(g)
+	for _, r := range []string{" ", "years", "year", "yrs", "yr"} {
+		s = strings.ReplaceAll(s, r, "")
+	}
+	for _, r := range []string{"–", "—", "_"} {
+		s = strings.ReplaceAll(s, r, "-")
+	}
+	switch s {
+	case "<15", "<=14", "below-15", "below15", "under-15", "under15", "0-14", "10-14", "-14":
+		return "<15"
+	case "15-19", "16-19":
+		return "15-19"
+	case "20-24":
+		return "20-24"
+	case "25-49":
+		return "25-49"
+	case "50+", "50-", "50plus", "50-plus", "50-120", "50-+", ">=50", ">49":
+		return "50+"
+	}
+	return ""
+}
+
 // AgeGroupOrderSQL sorts rows youngest band first; unknown bands sort last.
 const AgeGroupOrderSQL = `CASE age_group WHEN '<15' THEN 0 WHEN '15-19' THEN 1 WHEN '20-24' THEN 2 WHEN '25-49' THEN 3 WHEN '50+' THEN 4 ELSE 5 END`
 
@@ -50,8 +80,8 @@ type FPRegistration struct {
 	Creator    User      `gorm:"foreignKey:CreatedBy" json:"creator,omitempty"`
 
 	// Column 1 – Serial number (resets monthly)
-	VisitDate    string `gorm:"size:10;not null;index" json:"visit_date"`
-	SerialNumber int    `gorm:"not null" json:"serial_number"`
+	VisitDate    Date `gorm:"type:date;not null;index" json:"visit_date"`
+	SerialNumber int  `gorm:"not null" json:"serial_number"`
 
 	// Column 2 – Client number (auto-generated, nullable for visitors)
 	ClientNumber *string `gorm:"size:30;index" json:"client_number,omitempty"`

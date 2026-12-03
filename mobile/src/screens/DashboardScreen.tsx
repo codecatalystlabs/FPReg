@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, RefreshControl, StyleSheet } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { AppCard } from '../components/AppCard';
 import { AppButton } from '../components/AppButton';
@@ -134,7 +134,7 @@ export function DashboardScreen() {
         </View>
 
         {canCreate && !(status === 'ready' && todayTotal === 0) && (
-          <AppButton title="New entry" icon="add" size="lg" onPress={newEntry} />
+          <AppButton title="New entry" icon="add" onPress={newEntry} />
         )}
 
         {user && canManageUsers(user.role) && (
@@ -267,17 +267,17 @@ function LegendItem({ color, label, value }: { color: string; label: string; val
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   content: { padding: spacing.lg, paddingTop: spacing.sm },
-  column: { ...contentColumn, gap: spacing.lg },
+  column: { ...contentColumn, gap: spacing.md },
 
   who: { paddingHorizontal: spacing.xs },
-  userName: { ...typography.h2, color: colors.text },
-  scope: { ...typography.body, color: colors.textSecondary, marginTop: 2 },
+  userName: { ...typography.h3, color: colors.text },
+  scope: { ...typography.bodySmall, color: colors.textSecondary },
 
   today: {
     backgroundColor: colors.primary,
     borderRadius: radii.lg,
-    padding: spacing.xl,
-    gap: spacing.lg,
+    padding: spacing.lg,
+    gap: spacing.md,
     ...shadows.today,
   },
   todayHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.md },
@@ -287,15 +287,15 @@ const styles = StyleSheet.create({
   todayText: { ...typography.bodyLarge, color: colors.textInverse, maxWidth: 320 },
   todayAction: { alignSelf: 'flex-start' },
   todayCount: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: spacing.md },
-  todayNum: { ...typography.display, color: colors.textInverse },
-  todayNumLong: { fontSize: 44, lineHeight: 52 },
+  todayNum: { ...typography.display, fontSize: 44, lineHeight: 48, letterSpacing: -1.2, color: colors.textInverse },
+  todayNumLong: { fontSize: 36, lineHeight: 44 },
   todayUnit: { ...typography.bodyLarge, fontFamily: fonts.medium, color: colors.textInverse },
   mixBar: { flexDirection: 'row', height: 10, gap: 2, transformOrigin: 'left center' },
   mixSeg: { minWidth: 6, borderRadius: radii.full },
   mixNew: { backgroundColor: colors.textInverse },
   mixRevisit: { backgroundColor: colors.todayRevisit },
   mixNone: { backgroundColor: colors.primaryDark },
-  legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.xxl, rowGap: spacing.sm },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.xl, rowGap: spacing.xs },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   legendKey: { width: 10, height: 10, borderRadius: 5 },
   legendLabel: { ...typography.label, color: colors.textInverse },
@@ -307,8 +307,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: spacing.md,
     paddingHorizontal: spacing.xs,
-    marginTop: spacing.sm,
-    marginBottom: spacing.sm,
+    marginBottom: spacing.xs,
   },
   sectionTitle: { ...typography.h3, color: colors.text },
   sectionMeta: { ...typography.bodySmall, ...numeric, color: colors.textMuted },

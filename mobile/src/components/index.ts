@@ -1,6 +1,7 @@
 export { AppButton } from './AppButton';
 export { AppInput } from './AppInput';
 export { AppSelect } from './AppSelect';
+export { AppDatePicker } from './AppDatePicker';
 export { AppCheckbox } from './AppCheckbox';
 export { AppSegmented } from './AppSegmented';
 export { AppCard } from './AppCard';

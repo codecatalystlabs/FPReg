@@ -3,17 +3,50 @@ package utils
 import (
 	"regexp"
 	"strings"
+	"time"
 )
 
 var emailRegex = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
-var dateRegex = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+
+var dateLayouts = []string{
+	"2006-01-02",
+	time.RFC3339,
+	time.RFC3339Nano,
+	"2006-01-02T15:04:05",
+	"2006-01-02 15:04:05",
+}
 
 func IsValidEmail(email string) bool {
 	return emailRegex.MatchString(email)
 }
 
+// ParseDate parses a calendar date ("YYYY-MM-DD") or ISO-8601 date/time string
+// and verifies it is a real calendar date (rejecting e.g. 2026-02-30).
+func ParseDate(raw string) (time.Time, bool) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return time.Time{}, false
+	}
+	for _, layout := range dateLayouts {
+		if t, err := time.Parse(layout, s); err == nil {
+			return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC), true
+		}
+	}
+	return time.Time{}, false
+}
+
+// NormalizeDate parses raw as a real calendar date and returns it formatted as "YYYY-MM-DD".
+func NormalizeDate(raw string) (string, bool) {
+	t, ok := ParseDate(raw)
+	if !ok {
+		return "", false
+	}
+	return t.Format("2006-01-02"), true
+}
+
 func IsValidDate(date string) bool {
-	return dateRegex.MatchString(date)
+	_, ok := ParseDate(date)
+	return ok
 }
 
 func IsValidSex(sex string) bool {
@@ -57,11 +90,8 @@ func ValidateRegistration(data map[string]interface{}) RegistrationValidationRes
 
 	visitDate := requireString("visit_date", "Visit date")
 	if visitDate != "" && !IsValidDate(visitDate) {
-		result.Errors = append(result.Errors, ErrorDetail{Field: "visit_date", Message: "Visit date must be YYYY-MM-DD"})
+		result.Errors = append(result.Errors, ErrorDetail{Field: "visit_date", Message: "Visit date must be a valid date (YYYY-MM-DD)"})
 	}
-
-	requireString("surname", "Surname")
-	requireString("given_name", "Given name")
 
 	sex := requireString("sex", "Sex")
 	if sex != "" && !IsValidSex(sex) {

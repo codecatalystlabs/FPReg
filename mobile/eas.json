@@ -8,14 +8,32 @@
       "distribution": "internal"
     },
     "preview": {
+      "developmentClient": false,
+      "distribution": "internal",
       "android": {
         "buildType": "apk"
       },
-      "distribution": "internal"
+      "env": {
+        "ANDROID_APK_ABIS": "arm64-v8a"
+      }
+    },
+    "preview-32bit": {
+      "extends": "preview",
+      "env": {
+        "ANDROID_APK_ABIS": "armeabi-v7a,arm64-v8a"
+      }
     },
     "production": {
       "android": {
         "buildType": "app-bundle"
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "android": {
+        "serviceAccountKeyPath": "./credentials.json",
+        "track": "production"
       }
     }
   }

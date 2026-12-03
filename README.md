@@ -81,6 +81,20 @@ The server starts on `http://localhost:8080`. On first run it will:
 - Create a demo facility
 - Create a superadmin user (credentials from `.env`)
 
+### Repairing age groups
+
+The register records an HMIS age group (`<15`, `15-19`, `20-24`, `25-49`, `50+`); the dashboard,
+filters and monthly report all read it. After importing data, or for entries captured in years
+before the switch, run:
+
+```bash
+go run ./cmd/fixages -dry-run   # show what would change, write nothing
+go run ./cmd/fixages            # apply (idempotent, safe to re-run)
+```
+
+It rewrites legacy spellings (`15–19`, `16_19`, `BELOW_15`, …), fills missing groups from the exact
+age, corrects groups that contradict the exact age, and lists any rows it cannot derive.
+
 ### 5. Login
 
 Open `http://localhost:8080` and sign in with the seed admin credentials from your `.env` file.

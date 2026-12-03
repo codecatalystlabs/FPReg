@@ -134,7 +134,7 @@ func (r *RegistrationRepository) Stats(f RegistrationFilter, parts []string) (Re
 
 	if want["by_date"] {
 		out.ByDate = []StatsDate{}
-		if err := base().Select("visit_date AS date, " + statsSplitCols).
+		if err := base().Select("TO_CHAR(visit_date, 'YYYY-MM-DD') AS date, " + statsSplitCols).
 			Group("visit_date").Order("visit_date").Scan(&out.ByDate).Error; err != nil {
 			return out, err
 		}

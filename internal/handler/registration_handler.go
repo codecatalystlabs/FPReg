@@ -3,7 +3,6 @@ package handler
 import (
 	"net/http"
 	"strings"
-	"time"
 
 	"fpreg/internal/middleware"
 	"fpreg/internal/models"
@@ -46,6 +45,16 @@ func (h *RegistrationHandler) registrationFacilityID(c *gin.Context) (uuid.UUID,
 			return uuid.Nil, false
 		}
 		return id, true
+	}
+
+	if role == models.RoleSuperAdmin {
+		if raw := strings.TrimSpace(c.Query("facility_id")); raw != "" {
+			id, err := uuid.Parse(raw)
+			if err != nil {
+				return uuid.Nil, false
+			}
+			return id, true
+		}
 	}
 
 	fid := middleware.GetScopedFacilityID(c)
@@ -100,6 +109,8 @@ func (h *RegistrationHandler) Create(c *gin.Context) {
 		roleVal, _ := c.Get("user_role")
 		if roleVal == models.RoleDistrictBiostatistician {
 			utils.RespondError(c, http.StatusBadRequest, "facility_id query parameter is required and must be a facility in your district")
+		} else if roleVal == models.RoleSuperAdmin {
+			utils.RespondError(c, http.StatusBadRequest, "facility_id query parameter is required to choose a reporting facility")
 		} else {
 			utils.RespondError(c, http.StatusBadRequest, "No facility associated with your account")
 		}
@@ -131,14 +142,16 @@ func (h *RegistrationHandler) registrationFilterFromQuery(c *gin.Context) (repos
 		utils.RespondError(c, http.StatusBadRequest, "sex must be M or F")
 		return f, false
 	}
-	for _, d := range []string{f.VisitDate, f.DateFrom, f.DateTo} {
-		if d == "" {
+	for _, ptr := range []*string{&f.VisitDate, &f.DateFrom, &f.DateTo} {
+		if *ptr == "" {
 			continue
 		}
-		if _, err := time.Parse("2006-01-02", d); err != nil {
-			utils.RespondError(c, http.StatusBadRequest, "Dates must be YYYY-MM-DD")
+		norm, ok := utils.NormalizeDate(*ptr)
+		if !ok {
+			utils.RespondError(c, http.StatusBadRequest, "Dates must be valid calendar dates (YYYY-MM-DD)")
 			return f, false
 		}
+		*ptr = norm
 	}
 
 	switch c.Query("visit_type") {
