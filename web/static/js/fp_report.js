@@ -55,11 +55,19 @@ document.addEventListener('DOMContentLoaded', async () => {
   function showDHIS2Modal(title, summaryHtml, jsonObj) {
     document.getElementById('dhis2ModalTitle').textContent = title;
     document.getElementById('dhis2ModalSummary').innerHTML = summaryHtml;
+    const rawWrap = document.getElementById('dhis2ModalRawWrap');
     const pre = document.getElementById('dhis2ModalBody');
-    try {
-      pre.textContent = jsonObj != null ? JSON.stringify(jsonObj, null, 2) : '';
-    } catch {
-      pre.textContent = String(jsonObj);
+    if (jsonObj != null) {
+      try {
+        pre.textContent = JSON.stringify(jsonObj, null, 2);
+      } catch {
+        pre.textContent = String(jsonObj);
+      }
+      if (rawWrap) { rawWrap.open = false; rawWrap.hidden = false; }
+    } else if (rawWrap) {
+      pre.textContent = '';
+      rawWrap.open = false;
+      rawWrap.hidden = true;
     }
     const m = bootstrap.Modal.getOrCreateInstance(dhModalEl);
     m.show();
@@ -111,6 +119,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           App.showToast('Could not load your facility', 'error');
         }
       }
+      if (f && f.uid) orgUnitNames[f.uid] = f.name;
       sel.innerHTML = '';
       const opt = document.createElement('option');
       opt.value = App.user.facility_id;
@@ -131,6 +140,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       sel.disabled = false;
       sel.innerHTML = '<option value="">All allowed facilities (combined totals in table)</option>';
       list.forEach((f) => {
+        if (f && f.uid) orgUnitNames[f.uid] = f.name;
         const opt = document.createElement('option');
         opt.value = f.id;
         opt.textContent = `${f.name} (${f.code})`;
@@ -307,29 +317,235 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  const orgUnitNames = {};
+
+  function formatPeriodLabel(period) {
+    if (!period || period.length !== 6) return period || '';
+    const y = Number(period.slice(0, 4));
+    const m = Number(period.slice(4, 6));
+    if (!y || !m) return period;
+    return new Date(y, m - 1, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+  }
+
+  function parseDHIS2Response(body) {
+    if (!body) return null;
+    try {
+      const parsed = typeof body === 'string' ? JSON.parse(body) : body;
+      const inner = parsed && parsed.response && typeof parsed.response === 'object' ? parsed.response : parsed;
+      const ic = inner && inner.importCount ? inner.importCount : {};
+      const conflicts = Array.isArray(inner && inner.conflicts) ? inner.conflicts : [];
+      return {
+        httpStatus: parsed.httpStatus || '',
+        status: (inner && inner.status) || parsed.status || '',
+        message: parsed.message || (inner && inner.description) || '',
+        description: (inner && inner.description) || '',
+        imported: Number(ic.imported || 0),
+        updated: Number(ic.updated || 0),
+        ignored: Number(ic.ignored || 0),
+        deleted: Number(ic.deleted || 0),
+        conflicts,
+        rejectedCount: Array.isArray(inner && inner.rejectedIndexes) ? inner.rejectedIndexes.length : 0,
+      };
+    } catch {
+      return {
+        httpStatus: '',
+        status: '',
+        message: String(body).slice(0, 260),
+        description: '',
+        imported: 0,
+        updated: 0,
+        ignored: 0,
+        deleted: 0,
+        conflicts: [],
+        rejectedCount: 0,
+      };
+    }
+  }
+
+  function countPayloadValues(payloadJson) {
+    if (!payloadJson) return 0;
+    try {
+      const p = typeof payloadJson === 'string' ? JSON.parse(payloadJson) : payloadJson;
+      return Array.isArray(p && p.dataValues) ? p.dataValues.length : 0;
+    } catch {
+      return 0;
+    }
+  }
+
   function formatSyncSummaryHtml(o) {
-    if (!o) return '<p class="text-muted">No outcome payload.</p>';
+    if (!o) {
+      return '<div class="alert alert-secondary mb-0">No sync result was returned by the server.</div>';
+    }
+    const logs = Array.isArray(o.logs) ? o.logs : [];
+    const parsedLogs = logs.map((l) => ({
+      log: l,
+      sent: countPayloadValues(l.payload_json),
+      dhis: parseDHIS2Response(l.response_body),
+    }));
+
+    const okCount = parsedLogs.filter((x) => x.log.success).length;
+    const failCount = parsedLogs.length - okCount;
+    const totImported = parsedLogs.reduce((s, x) => s + (x.dhis ? x.dhis.imported : 0), 0);
+    const totUpdated = parsedLogs.reduce((s, x) => s + (x.dhis ? x.dhis.updated : 0), 0);
+    const totIgnored = parsedLogs.reduce((s, x) => s + (x.dhis ? x.dhis.ignored : 0), 0);
+    const totSent = parsedLogs.reduce((s, x) => s + x.sent, 0);
+
+    // Overall status banner
+    let bannerClass = 'alert-info';
+    let bannerIcon = 'ph-info';
+    let bannerTitle = 'Nothing sent to DHIS2';
+    let bannerText = '';
+
+    if (parsedLogs.length === 0) {
+      if ((o.skipped_already_synced || 0) > 0) {
+        bannerTitle = 'Already synced';
+        bannerText = 'All values for this period have already been sent to DHIS2. Tick "Force re-sync" if you want to send them again.';
+      } else if ((o.skipped_no_data_values || 0) > 0 || (o.total_data_values || 0) === 0) {
+        bannerTitle = 'Nothing to sync';
+        bannerText = 'No mapped family planning counts were found to send for this selection.';
+      } else {
+        bannerText = 'No batches were posted to DHIS2.';
+      }
+    } else if (failCount === 0) {
+      bannerClass = 'alert-success';
+      bannerIcon = 'ph-check-circle';
+      bannerTitle = 'Synced to DHIS2';
+      const pieces = [];
+      if (totImported) pieces.push(`${totImported} new`);
+      if (totUpdated) pieces.push(`${totUpdated} updated`);
+      if (totIgnored) pieces.push(`${totIgnored} unchanged`);
+      const detail = pieces.length ? ` (${pieces.join(', ')})` : '';
+      bannerText = `Sent ${totSent} value${totSent === 1 ? '' : 's'} across ${okCount} ${okCount === 1 ? 'facility' : 'facilities'}${detail}.`;
+    } else if (okCount > 0) {
+      bannerClass = 'alert-warning';
+      bannerIcon = 'ph-warning';
+      bannerTitle = 'Synced with errors';
+      bannerText = `${okCount} of ${parsedLogs.length} ${parsedLogs.length === 1 ? 'batch' : 'batches'} succeeded, and ${failCount} failed. Review the issues below.`;
+    } else {
+      bannerClass = 'alert-danger';
+      bannerIcon = 'ph-x-circle';
+      bannerTitle = 'DHIS2 sync failed';
+      const firstErr = parsedLogs.find((x) => !x.log.success);
+      const firstConflict = firstErr && firstErr.dhis && firstErr.dhis.conflicts && firstErr.dhis.conflicts[0];
+      if (firstConflict && firstConflict.value) {
+        bannerText = `DHIS2 rejected the submission: ${firstConflict.value}`;
+      } else if (firstErr && firstErr.dhis && firstErr.dhis.message) {
+        bannerText = firstErr.dhis.message;
+      } else if (firstErr && firstErr.log.response_status_code) {
+        bannerText = `DHIS2 returned HTTP ${firstErr.log.response_status_code}.`;
+      } else {
+        bannerText = 'The server could not complete the sync to DHIS2.';
+      }
+    }
+
     const parts = [
-      '<p><strong>Sync summary</strong></p>',
-      '<ul class="small">',
-      `<li>Facilities in preview: <strong>${o.preview_facility_count ?? 0}</strong></li>`,
-      `<li>Data values built (before “already synced” filter): <strong>${o.total_data_values ?? 0}</strong></li>`,
-      `<li>HTTP POST batches to DHIS2: <strong>${o.posted_batches ?? 0}</strong></li>`,
-      `<li>Skipped — no data values / mapping: <strong>${o.skipped_no_data_values ?? 0}</strong></li>`,
-      `<li>Skipped — all values already synced: <strong>${o.skipped_already_synced ?? 0}</strong></li>`,
-      '</ul>',
+      `<div class="alert ${bannerClass} d-flex align-items-start gap-2 mb-3" role="status">
+        <i class="ph-fill ${bannerIcon}" style="font-size:1.35rem;line-height:1.2;flex-shrink:0;" aria-hidden="true"></i>
+        <div>
+          <div class="fw-semibold">${escapeHtml(bannerTitle)}</div>
+          <div class="small">${escapeHtml(bannerText)}</div>
+        </div>
+      </div>`,
     ];
+
+    // Summary metrics strip
+    const stats = [
+      { label: 'Facilities', value: o.preview_facility_count ?? 0 },
+      { label: 'Values sent', value: totSent },
+      { label: 'Imported', value: totImported, tone: totImported ? 'text-success' : '' },
+      { label: 'Updated', value: totUpdated, tone: totUpdated ? 'text-primary' : '' },
+      { label: failCount > 0 ? 'Ignored' : 'Unchanged', value: totIgnored, tone: failCount > 0 && totIgnored ? 'text-danger' : '' },
+    ];
+    parts.push(
+      '<div class="row g-2 mb-3">',
+      ...stats.map(
+        (st) =>
+          `<div class="col"><div class="border rounded p-2 text-center" style="background:var(--fp-surface-2);">
+            <div class="fw-bold fs-5 ${st.tone || ''}">${st.value}</div>
+            <div class="text-muted" style="font-size:0.75rem;">${escapeHtml(st.label)}</div>
+          </div></div>`,
+      ),
+      '</div>',
+    );
+
+    if ((o.skipped_already_synced || 0) > 0 || (o.skipped_no_data_values || 0) > 0) {
+      const notes = [];
+      if (o.skipped_already_synced) notes.push(`${o.skipped_already_synced} facility skipped (already synced)`);
+      if (o.skipped_no_data_values) notes.push(`${o.skipped_no_data_values} facility skipped (no mapped values)`);
+      parts.push(`<p class="small text-muted mb-2">${escapeHtml(notes.join(' · '))}</p>`);
+    }
+
+    // Per-batch human-readable breakdown
+    if (parsedLogs.length > 0) {
+      parts.push('<div class="d-flex flex-column gap-2 mb-2">');
+      parsedLogs.forEach(({ log, sent, dhis }) => {
+        const facLabel = orgUnitNames[log.orgunit_uid] || log.orgunit_uid || 'Facility';
+        const periodLabel = formatPeriodLabel(log.period);
+        const badge = log.success
+          ? '<span class="badge text-bg-success">Synced</span>'
+          : '<span class="badge text-bg-danger">Failed</span>';
+        const httpNote = log.response_status_code
+          ? `HTTP ${log.response_status_code}${dhis && dhis.httpStatus ? ' ' + dhis.httpStatus : ''}`
+          : 'No HTTP response';
+
+        let bodyLine = '';
+        if (log.success && dhis) {
+          const bits = [];
+          if (dhis.imported) bits.push(`${dhis.imported} new`);
+          if (dhis.updated) bits.push(`${dhis.updated} updated`);
+          if (dhis.ignored) bits.push(`${dhis.ignored} unchanged`);
+          bodyLine = bits.length
+            ? `${sent} values sent — ${bits.join(', ')}.`
+            : `${sent} values sent — ${dhis.message || 'Import successful.'}`;
+        } else if (dhis) {
+          bodyLine = dhis.message || dhis.description || 'DHIS2 rejected this batch.';
+          if (dhis.ignored && sent) {
+            bodyLine += ` (${dhis.ignored} of ${sent} values ignored)`;
+          }
+        } else {
+          bodyLine = 'No response details returned.';
+        }
+
+        let conflictsHtml = '';
+        if (dhis && dhis.conflicts && dhis.conflicts.length > 0) {
+          const items = dhis.conflicts.map((c) => {
+            const idxCount = Array.isArray(c.indexes) ? c.indexes.length : 0;
+            const affected = idxCount ? ` <span class="text-muted">(${idxCount} ${idxCount === 1 ? 'value' : 'values'} affected)</span>` : '';
+            const code = c.errorCode ? `<code class="me-1">${escapeHtml(c.errorCode)}</code>` : '';
+            return `<li>${code}${escapeHtml(c.value || 'Conflict')}${affected}</li>`;
+          });
+          conflictsHtml = `<ul class="small text-danger mb-0 mt-1 ps-3">${items.join('')}</ul>`;
+        }
+
+        parts.push(
+          `<div class="border rounded p-2">
+            <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+              <div class="fw-semibold small">${escapeHtml(facLabel)}${periodLabel ? ` <span class="text-muted fw-normal">· ${escapeHtml(periodLabel)}</span>` : ''}</div>
+              <div class="d-flex align-items-center gap-2">
+                <span class="small text-muted">${escapeHtml(httpNote)}</span>
+                ${badge}
+              </div>
+            </div>
+            <div class="small mt-1 ${log.success ? 'text-muted' : 'text-danger'}">${escapeHtml(bodyLine)}</div>
+            ${conflictsHtml}
+          </div>`,
+        );
+      });
+      parts.push('</div>');
+    }
+
     const msgs = o.detail_messages || [];
     if (msgs.length) {
-      parts.push('<p class="mb-1"><strong>What happened</strong></p><ul class="small mb-0">');
+      parts.push('<p class="mb-1 mt-2 small fw-semibold">Notes</p><ul class="small mb-2">');
       msgs.forEach((m) => parts.push(`<li>${escapeHtml(m)}</li>`));
       parts.push('</ul>');
     }
+
     const mm = o.missing_mapping_with_values || [];
     if (mm.length) {
       parts.push(
-        '<p class="mb-1 mt-2"><strong>Aggregates without DHIS2 mapping (set UIDs in <code>dhis2_mapping_item</code>)</strong></p>',
-        '<div class="table-responsive"><table class="table table-sm table-bordered mb-0"><thead><tr><th>local_indicator_key</th><th class="text-end">Count</th></tr></thead><tbody>',
+        '<p class="mb-1 mt-2 small fw-semibold">Unmapped indicators (not sent to DHIS2)</p>',
+        '<div class="table-responsive"><table class="table table-sm table-bordered mb-0"><thead><tr><th>Indicator</th><th class="text-end">Count</th></tr></thead><tbody>',
       );
       mm.forEach((row) => {
         parts.push(
@@ -338,10 +554,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       });
       parts.push('</tbody></table></div>');
     }
-    const logs = o.logs || [];
-    if (logs.length) {
-      parts.push('<p class="mb-0 mt-2 small text-muted">Full request/response details are in the JSON below (response_body per batch).</p>');
-    }
+
     return parts.join('');
   }
 
@@ -382,17 +595,28 @@ document.addEventListener('DOMContentLoaded', async () => {
       // Report reminders count what is still unsent; a sync may have just changed that.
       document.dispatchEvent(new CustomEvent('fp:report-synced'));
       if (logs.length === 0) {
-        App.showToast('Sync finished: no HTTP requests (see modal for reasons).', 'warning');
+        App.showToast('Sync finished: nothing new to send (see details).', 'info');
+      } else if (bad === 0) {
+        App.showToast(`Synced ${ok} ${ok === 1 ? 'facility' : 'facilities'} to DHIS2.`, 'success');
       } else {
-        App.showToast(`DHIS2: ${ok} batch(es) ok, ${bad} failed.`, bad ? 'warning' : 'success');
+        App.showToast(`DHIS2 sync: ${ok} succeeded, ${bad} failed.`, 'warning');
       }
     } catch (e) {
       console.error(e);
-      const msg = (e && e.message) || 'Sync failed';
-      const extra = e.errors ? JSON.stringify(e.errors, null, 2) : '';
+      const msg = (e && e.message) || 'Could not sync to DHIS2. Check your connection and try again.';
+      const errList = Array.isArray(e && e.errors) && e.errors.length
+        ? `<ul class="small mb-0 mt-2 ps-3">${e.errors.map((x) => `<li>${escapeHtml((x && x.message) || String(x))}</li>`).join('')}</ul>`
+        : '';
       showDHIS2Modal(
-        'DHIS2 sync error',
-        `<p class="text-danger">${escapeHtml(msg)}</p>${extra ? `<pre class="small">${escapeHtml(extra)}</pre>` : ''}`,
+        'DHIS2 sync failed',
+        `<div class="alert alert-danger d-flex align-items-start gap-2 mb-0" role="alert">
+          <i class="ph-fill ph-x-circle" style="font-size:1.35rem;line-height:1.2;flex-shrink:0;" aria-hidden="true"></i>
+          <div>
+            <div class="fw-semibold">Could not complete DHIS2 sync</div>
+            <div class="small">${escapeHtml(msg)}</div>
+            ${errList}
+          </div>
+        </div>`,
         e
       );
       App.showToast(msg, 'error');
